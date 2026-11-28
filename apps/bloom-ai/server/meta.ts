@@ -26,6 +26,9 @@ export class MetaError extends Error {
 function explain(code: number, message: string): string {
   if (/terms of service|leadgen.*terms|\btos\b/i.test(message)) return "This Facebook Page hasn't accepted Meta's Lead Ads terms yet. Open facebook.com/ads/leadgen/tos while logged in as a Page admin, accept them, then try again.";
   if (code === 190) return "Meta rejected the access token (expired or revoked). Generate a new System User token in Business Settings.";
+  // Not a missing permission: Meta is blocking the app (or the account that made it) from the API.
+  if (/api access blocked|application.*(blocked|restricted|disabled)/i.test(message))
+    return "Meta is blocking API access for the app this key belongs to (“API access blocked”). This isn't a missing permission. Open the app at developers.facebook.com and look for a warning or a required step on its dashboard (verifying your developer account or business, or an app restriction). Brand-new apps are sometimes blocked for a few hours. When it's cleared, click Test again; the same key will work.";
   if (code === 10 || code === 200 || code === 294) return `Meta says this token is missing a permission: ${message}. It needs ads_read (ads_management to create campaigns, pause them or change budgets; leads_retrieval, pages_show_list, pages_read_engagement and pages_manage_ads for lead forms).`;
   if (code === 4 || code === 17 || code === 613 || code === 80004) return "Meta's rate limit was hit. Wait a few minutes and try again.";
   if (code === 100) return `Meta rejected the request: ${message}`;
