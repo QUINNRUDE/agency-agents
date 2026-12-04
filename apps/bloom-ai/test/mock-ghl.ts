@@ -143,7 +143,10 @@ export function startMock(port: number) {
   app.put("/opportunities/:id", (req, res) => {
     const o = opportunities.find((x) => x.id === req.params.id);
     if (!o) return void res.status(404).json({ message: "nf" });
-    Object.assign(o, req.body);
+    // Like GoHighLevel, moving a deal to another stage stamps lastStageChangeAt.
+    const moved = req.body.pipelineStageId && req.body.pipelineStageId !== o.pipelineStageId;
+    Object.assign(o, req.body, { updatedAt: new Date().toISOString() });
+    if (moved) o.lastStageChangeAt = new Date().toISOString();
     res.json({ opportunity: o });
   });
   app.get("/calendars/", (_req, res) => res.json({ calendars: [{ id: "c1", name: "Discovery" }] }));

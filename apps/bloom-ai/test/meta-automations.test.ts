@@ -2,12 +2,13 @@
 // automation engine (DM auto-reply, Meta-lead sequence, opt-out, 24h window,
 // test mode, webhook) against mock GoHighLevel + Meta APIs.
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { calls, pushInbound, startMock } from "./mock-ghl.ts";
-import { extraLeads, metaCalls, startMetaMock } from "./mock-meta.ts";
+import { datasetPosts, extraLeads, metaCalls, startMetaMock } from "./mock-meta.ts";
 
 const ghl = startMock(4541);
 const meta = startMetaMock(4542);
@@ -226,6 +227,55 @@ try {
     assert.equal(sent("SMS", lena.id).length, 1);
     const log = await j("GET", "/api/automation-log");
     assert.ok(log.some((l: { contactName: string; status: string; reason: string }) => l.contactName === "Omar Haddad" && l.status === "skipped" && /No permission to text/.test(l.reason)));
+  });
+
+  type StageEvent = { event_name: string; event_time: number; action_source: string; user_data: { lead_id: string | number; em?: string[]; ph?: string[] }; custom_data: Record<string, string> };
+  // Lead IDs arrive as bare numbers too long for JS numbers, so read them back as text.
+  const stageEvents = () => datasetPosts.flatMap((raw) => JSON.parse(raw.replace(/"lead_id":(\d+)/g, '"lead_id":"$1"')) as StageEvent[]);
+  const eventsFor = (leadId: string) => stageEvents().filter((e) => String(e.user_data.lead_id) === leadId).map((e) => e.event_name);
+  const sha = (v: string) => crypto.createHash("sha256").update(v).digest("hex");
+
+  await test("lead stages go back to Meta: a Lead event per new lead, then each stage move, once", async () => {
+    const t = await j("POST", "/api/settings/test/metaDataset", { metaDatasetId: "777000111" });
+    assert.equal(t.ok, true, t.message);
+    assert.match(t.message, /Bloom CRM events/);
+    const off = await j("POST", "/api/meta/feedback/run", undefined, false);
+    assert.equal(off._status, 400); // nothing is sent until it's switched on
+    await j("PUT", "/api/settings", { metaDatasetId: "777000111", metaSendStages: "on" });
+    await j("POST", "/api/meta/feedback/run");
+    for (const id of ["L1", "L2", "L3", "L4"]) assert.deepEqual(eventsFor(id).filter((n) => n === "Lead"), ["Lead"], `Lead event for ${id}`);
+    const priya = stageEvents().find((e) => e.user_data.lead_id === "L1");
+    assert.ok(priya);
+    assert.equal(priya.action_source, "system_generated");
+    assert.deepEqual(priya.custom_data, { event_source: "crm", lead_event_source: "Bloom AI" });
+    assert.deepEqual(priya.user_data.em, [sha("priya@shahplumbing.com")]);
+    assert.deepEqual(priya.user_data.ph, [sha("15125550144")]);
+    // Dana's deal last moved 20 days ago, past Meta's 7-day limit: recorded, not sent.
+    assert.deepEqual(eventsFor("L2"), ["Lead"]);
+
+    await j("PUT", "/api/opportunities/o1", { stageId: "s2" });
+    await j("POST", "/api/meta/feedback/run");
+    assert.deepEqual(eventsFor("L2"), ["Lead", "Booked"]);
+    // A deal moved to "Won" and marked won sends one "Won", not two.
+    await j("PUT", "/api/opportunities/o1", { stageId: "s3", status: "won" });
+    await j("POST", "/api/meta/feedback/run");
+    assert.deepEqual(eventsFor("L2"), ["Lead", "Booked", "Won"]);
+    const again = await j("POST", "/api/meta/feedback/run");
+    assert.equal(again.sent, 0);
+    assert.equal(again.status.lastError, "");
+    assert.ok(again.status.recent.some((e: { eventName: string; contactName: string }) => e.eventName === "Won" && e.contactName === "Dana"));
+  });
+
+  await test("long Meta lead IDs reach Meta as exact numbers", async () => {
+    extraLeads.push({ id: "1234567890123456789", created_time: new Date().toISOString(), campaign_name: "DFW New Roof", platform: "fb", field_data: [{ name: "full_name", values: ["Rita Gomez"] }, { name: "phone_number", values: ["(512) 555-0199"] }] });
+    await j("POST", "/api/meta/sync");
+    await j("POST", "/api/meta/feedback/run");
+    const raw = datasetPosts.find((d) => d.includes("1234567890123456789"));
+    assert.ok(raw);
+    assert.ok(raw.includes('"lead_id":1234567890123456789,'), "lead_id is sent unquoted");
+    assert.deepEqual(eventsFor("1234567890123456789"), ["Lead"]);
+    const rita = stageEvents().find((e) => String(e.user_data.lead_id) === "1234567890123456789");
+    assert.deepEqual(rita?.user_data.ph, [sha("15125550199")]);
   });
 
   await test("an inbound Instagram DM gets an automatic IG reply", async () => {

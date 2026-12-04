@@ -77,6 +77,16 @@ Ready-made recipes:
 
 Leads from lead forms become GoHighLevel contacts tagged `meta-lead` (plus `facebook` or `instagram`), with every answer saved as a note. They fire your "Meta lead" automations. ROAS uses **revenue from won deals** for contacts that came from Meta, not Meta's own conversion estimate.
 
+### Send lead stages back to Meta (Conversion leads)
+
+Bloom AI can tell Meta how each lead from your lead forms turned out, so Meta can find more people like the leads that book and buy. When a Meta lead's deal moves in your pipeline, Bloom AI sends that stage to Meta's Conversions API for CRM: the deal's stage name (for example "Inspection booked"), plus "Won" or "Lost" when the deal is closed. Every new lead also sends a "Lead" event. Updates go out a few seconds after a deal moves and every few minutes after that (deals moved in GoHighLevel are picked up too).
+
+1. In **Meta Events Manager → Connect data → CRM**, create a dataset (or pick an existing one) and copy its dataset ID.
+2. In Bloom AI, go to **Settings → Meta Ads**, paste the dataset ID, tick **Send Meta leads' pipeline stages to Meta**, click **Test dataset**, then save. The access token needs access to the dataset.
+3. Once a few weeks of stage updates have gone in, set your lead ad set's performance goal to **Conversion leads** in Ads Manager and pick the stage that counts as a good lead.
+
+Each update carries the Meta lead ID and the lead's email and phone hashed (SHA-256), never in plain text. Meta only accepts updates from the last 7 days, so stage changes older than that are recorded but not sent. Settings → Meta Ads shows how many updates have been sent, the latest ones and any error, with a **Send now** button.
+
 **DMs** are sent through GoHighLevel's Conversations API. Connect your Facebook Page and Instagram account in GoHighLevel → Settings → Integrations.
 
 Without a Meta connection, the Ads page shows clearly labelled sample data, and the campaign builder runs in sample mode so you can try it.
@@ -133,7 +143,7 @@ API keys, call logs, prospects, synced Meta leads and automation history are sto
 ## Tests
 
 ```bash
-npm test            # GoHighLevel CRM (24) + Meta Ads, campaign builder, automations & broadcasts (27) + demo-data removal (4) + lead finder (9), against mock APIs
+npm test            # GoHighLevel CRM (24) + Meta Ads, campaign builder, lead stages to Meta, automations & broadcasts (29) + demo-data removal (4) + lead finder (9), against mock APIs
 npm run typecheck
 ```
 
@@ -144,6 +154,7 @@ server/
   index.ts          REST API, SSE streaming, webhooks; serves the built UI
   automations.ts    Automation engine: triggers, sequences, guardrails, recipes
   meta.ts           Meta Marketing API + Lead Ads sync
+  metaFeedback.ts   Sends Meta leads' pipeline stages back to Meta (Conversions API for CRM)
   adBuilder.ts      Campaign builder: image, lead form, campaign, ad set, creative, ad; AI ad copy
   adTemplates.ts    Button labels and plain copy templates shared with the UI and preview
   crm/ghl.ts        GoHighLevel v2 adapter (contacts, deals, tasks, conversations/DMs…)

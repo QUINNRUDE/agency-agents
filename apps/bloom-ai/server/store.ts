@@ -146,6 +146,28 @@ export interface MetaLead {
   phone: string;
 }
 
+/** One pipeline update for a Meta lead, as reported to Meta's Conversions API. */
+export interface FeedbackEvent {
+  at: string; // when Bloom AI sent it
+  leadId: string;
+  contactId: string;
+  contactName: string;
+  eventName: string; // "Lead", a stage name, "Won" or "Lost"
+  eventTime: string; // when it happened
+  status: "sent";
+}
+
+export interface MetaFeedbackState {
+  stages: Record<string, string>; // opportunity id -> "stageId|status" last reported (or too old to report)
+  leadsSeen: string[]; // Meta lead IDs whose "Lead" event was handled
+  sentTotal: number;
+  lastRunAt: string;
+  lastError: string;
+  log: FeedbackEvent[];
+}
+
+const emptyFeedback = (): MetaFeedbackState => ({ stages: {}, leadsSeen: [], sentTotal: 0, lastRunAt: "", lastError: "", log: [] });
+
 /** A lead search running on Apify, then a free contact scan of each lead's website. */
 export interface LeadJob {
   id: string;
@@ -173,16 +195,18 @@ export interface LocalDb {
   views: SavedView[];
   metaLeads: MetaLead[];
   metaSync: { lastSyncAt: string; lastLeadTime: string; lastError: string };
+  metaFeedback: MetaFeedbackState;
   leadJobs: LeadJob[];
 }
 
-const localFile = new JsonFile<LocalDb>("local.json", () => ({ calls: [], prospects: [], views: [], metaLeads: [], metaSync: { lastSyncAt: "", lastLeadTime: "", lastError: "" }, leadJobs: [] }));
+const localFile = new JsonFile<LocalDb>("local.json", () => ({ calls: [], prospects: [], views: [], metaLeads: [], metaSync: { lastSyncAt: "", lastLeadTime: "", lastError: "" }, metaFeedback: emptyFeedback(), leadJobs: [] }));
 export const localDb = {
   read(): LocalDb {
     const d = localFile.read();
     d.views ??= [];
     d.metaLeads ??= [];
     d.metaSync ??= { lastSyncAt: "", lastLeadTime: "", lastError: "" };
+    d.metaFeedback = { ...emptyFeedback(), ...(d.metaFeedback ?? {}) };
     d.leadJobs ??= [];
     return d;
   },

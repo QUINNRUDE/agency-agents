@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { CheckCircle2, Lock, RotateCcw, Trash2, XCircle } from "lucide-react";
 import { api, type Pipeline } from "../lib/api.ts";
+import { relTime } from "../lib/format.ts";
 import { useApp } from "../App.tsx";
 import { Card, Field, LoadingRows, useAsync, useToast } from "../components/ui.tsx";
 import { ConfirmModal } from "../components/crm.tsx";
@@ -19,6 +20,8 @@ interface SettingsData {
   metaAdAccountId: string;
   metaPageId: string;
   metaAutoSync: string;
+  metaDatasetId: string;
+  metaSendStages: string;
   metaGraphVersion: string;
   callGoal: string;
   profile: Record<string, string>;
@@ -113,6 +116,62 @@ function DemoDataCard({ on, ghl }: { on: boolean; ghl: boolean }) {
   );
 }
 
+type FeedbackView = {
+  enabled: boolean;
+  ready: boolean;
+  missing: string[];
+  sentTotal: number;
+  lastRunAt: string;
+  lastError: string;
+  recent: { at: string; leadId: string; contactName: string; eventName: string }[];
+};
+
+/** What Bloom AI has told Meta about Meta leads' pipeline stages, and a "Send now" button. */
+function LeadStagesStatus({ refreshKey }: { refreshKey: string }) {
+  const toast = useToast();
+  const st = useAsync(() => api.get<FeedbackView>("/api/meta/feedback"), [refreshKey]);
+  const [busy, setBusy] = useState(false);
+  const f = st.data;
+  if (!f || !f.enabled) return null;
+  const sendNow = async () => {
+    setBusy(true);
+    try {
+      const r = await api.post<{ sent: number }>("/api/meta/feedback/run", {});
+      toast(r.sent ? `Sent ${r.sent} stage update${r.sent === 1 ? "" : "s"} to Meta` : "Nothing new to send. Meta is up to date.");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't reach Meta", "bad");
+    } finally {
+      setBusy(false);
+      void st.reload();
+    }
+  };
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      {f.missing.length > 0 ? (
+        <div className="status-line bad"><XCircle /> <span>Add your {f.missing.join(" and ")} and save to start sending.</span></div>
+      ) : f.lastError ? (
+        <div className="status-line bad"><XCircle /> <span>Last try failed: {f.lastError}</span></div>
+      ) : (
+        <div className="status-line good">
+          <CheckCircle2 />
+          <span>
+            {f.sentTotal ? `${f.sentTotal.toLocaleString("en-US")} stage update${f.sentTotal === 1 ? "" : "s"} sent to Meta.` : "On. Nothing sent yet: updates go out when a Meta lead comes in or moves in your pipeline."}
+            {f.lastRunAt ? ` Checked ${relTime(f.lastRunAt)}.` : ""}
+          </span>
+        </div>
+      )}
+      {f.recent.length > 0 && (
+        <ul className="faint small" style={{ margin: 0, paddingLeft: 18 }}>
+          {f.recent.slice(0, 5).map((e) => (
+            <li key={`${e.leadId}:${e.eventName}:${e.at}`}>{e.contactName}: <b>{e.eventName}</b> · sent {relTime(e.at)}</li>
+          ))}
+        </ul>
+      )}
+      <div><button className="btn sm" onClick={sendNow} disabled={busy || f.missing.length > 0}>{busy ? "Sending…" : "Send now"}</button></div>
+    </div>
+  );
+}
+
 export function Settings() {
   const { refreshStatus, status } = useApp();
   const demoOn = status?.demoData !== false;
@@ -155,6 +214,8 @@ export function Settings() {
         metaAdAccountId: form.metaAdAccountId,
         metaPageId: form.metaPageId,
         metaAutoSync: form.metaAutoSync,
+        metaDatasetId: form.metaDatasetId,
+        metaSendStages: form.metaSendStages,
         metaGraphVersion: form.metaGraphVersion,
         callGoal: form.callGoal,
         profile: form.profile,
@@ -170,7 +231,7 @@ export function Settings() {
     }
   };
 
-  const test = async (service: "ghl" | "claude" | "places" | "meta" | "apify") => {
+  const test = async (service: "ghl" | "claude" | "places" | "meta" | "apify" | "metaDataset") => {
     setTesting(service);
     try {
       const r = await api.post<{ ok: boolean; message: string; adAccounts?: MetaAccount[]; pages?: { id: string; name: string }[] }>(`/api/settings/test/${service}`, form);
@@ -288,6 +349,30 @@ export function Settings() {
                 <input type="checkbox" checked={form.metaAutoSync === "on"} onChange={(e) => setForm({ ...form, metaAutoSync: e.target.checked ? "on" : "off" })} />
                 Pull new lead-form leads into the CRM automatically every 5 minutes (and fire “Meta lead” automations)
               </label>
+              <div className="stack" style={{ gap: 10, borderTop: "1px solid var(--border)", paddingTop: 14 }}>
+                <div>
+                  <b>Send lead stages back to Meta</b>
+                  <p className="faint small" style={{ margin: "4px 0 0" }}>
+                    When a Meta lead moves in your pipeline (booked, won, lost), Bloom AI tells Meta. Once a few weeks of updates have gone in, switch your lead ad set's performance goal to <b>Conversion leads</b> so Meta looks for more people like the leads that book.
+                  </p>
+                </div>
+                <ol className="steps">
+                  <li>In <b>Meta Events Manager → Connect data → CRM</b>, create a dataset (or pick an existing one) and copy its <b>dataset ID</b>.</li>
+                  <li>Paste it below, turn sending on, click <b>Test dataset</b>, then <b>Save Meta settings</b>.</li>
+                </ol>
+                <Field label="Dataset ID" hint="Numbers only. The token above needs access to this dataset.">
+                  <Lockable locked={locked("metaDatasetId")}><input className="input mono" value={form.metaDatasetId ?? ""} onChange={set("metaDatasetId")} placeholder="1234567890123456" disabled={locked("metaDatasetId")} /></Lockable>
+                </Field>
+                <label className="row small">
+                  <input type="checkbox" checked={form.metaSendStages === "on"} onChange={(e) => setForm({ ...form, metaSendStages: e.target.checked ? "on" : "off" })} />
+                  Send Meta leads' pipeline stages to Meta (right after a deal moves, and every few minutes)
+                </label>
+                <div className="row wrap">
+                  <button className="btn" onClick={() => test("metaDataset")} disabled={testing === "metaDataset" || !form.metaDatasetId || !form.metaAccessToken}>{testing === "metaDataset" ? "Testing…" : "Test dataset"}</button>
+                  <Result r={tests.metaDataset ?? null} />
+                </div>
+                <LeadStagesStatus refreshKey={`${s.data?.metaSendStages}:${s.data?.metaDatasetId}`} />
+              </div>
               <div className="faint small">
                 Instagram and Messenger <b>DMs</b> go through GoHighLevel: connect your Facebook Page and Instagram account in GoHighLevel → Settings → Integrations, and add the conversations scopes to your Private Integration. Graph API version: {form.metaGraphVersion || "v23.0"}.
               </div>

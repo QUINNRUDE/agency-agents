@@ -33,6 +33,8 @@ export interface Settings {
   metaAdAccountId: string; // act_123…
   metaPageId: string;
   metaAutoSync: string; // "on" | "off" — pull new lead-form leads into the CRM every few minutes
+  metaDatasetId: string; // Events Manager dataset that receives lead stages (Conversions API for CRM)
+  metaSendStages: string; // "on" | "off" — report Meta leads' pipeline stages back to Meta
   metaGraphVersion: string;
   callGoal: string; // daily dial goal shown on the overview
   profile: BusinessProfile;
@@ -50,6 +52,8 @@ const defaults: Settings = {
   metaAdAccountId: "",
   metaPageId: "",
   metaAutoSync: "off",
+  metaDatasetId: "",
+  metaSendStages: "off",
   metaGraphVersion: "v23.0",
   callGoal: "20",
   profile: {
@@ -76,6 +80,7 @@ const ENV_MAP: Partial<Record<keyof Settings, string>> = {
   metaAccessToken: "META_ACCESS_TOKEN",
   metaAdAccountId: "META_AD_ACCOUNT_ID",
   metaPageId: "META_PAGE_ID",
+  metaDatasetId: "META_DATASET_ID",
   metaGraphVersion: "META_GRAPH_VERSION",
 };
 

@@ -8,6 +8,7 @@ import { generateMessage, PLAYBOOKS, streamAgent, testClaude } from "./ai.ts";
 import * as engine from "./automations.ts";
 import * as broadcasts from "./broadcasts.ts";
 import { actId, metaOverview, MetaError, sampleDrafts, syncLeads, testMeta, updateCampaign, listForms, type MetaOverview } from "./meta.ts";
+import { feedbackStatus, nudgeFeedback, runFeedback, startFeedback, testDataset } from "./metaFeedback.ts";
 import { adAssets, createCampaign, CTAS, parseCampaign, searchLocations, writeAdCopy } from "./adBuilder.ts";
 import { getSettings, publicSettings, saveSettings } from "./config.ts";
 import { activeDemo, crm, demoDataOn, localWorkspace, testGhl } from "./crm/index.ts";
@@ -38,7 +39,10 @@ app.use("/api/meta/campaigns", express.json({ limit: "15mb" }));
 app.use((req, res, next) => {
   if (req.method !== "GET" && req.path.startsWith("/api/") && !/^\/api\/(automation|ai|settings|webhooks|views)/.test(req.path)) {
     res.on("finish", () => {
-      if (res.statusCode < 400) engine.nudge();
+      if (res.statusCode < 400) {
+        engine.nudge();
+        nudgeFeedback();
+      }
     });
   }
   next();
@@ -104,6 +108,10 @@ app.post(
             adAccounts: r.adAccounts,
             pages: r.pages,
           };
+        }
+        case "metaDataset": {
+          const name = await testDataset(String(body.metaDatasetId || s.metaDatasetId), secret(body.metaAccessToken, s.metaAccessToken) || undefined);
+          return { ok: true, message: `Connected to the “${name}” dataset. Lead stages can be sent to it.` };
         }
         case "places": {
           const key = secret(body.googlePlacesApiKey, s.googlePlacesApiKey);
@@ -1110,9 +1118,23 @@ app.put(
 app.get("/api/meta/forms", route(async (req) => listForms(String(req.query.page ?? ""))));
 app.get("/api/meta/leads", route(async () => localDb.read().metaLeads.slice(0, 200)));
 
+// Lead stages back to Meta (Conversions API for CRM), for "Conversion leads" optimization.
+app.get("/api/meta/feedback", route(async () => feedbackStatus()));
+app.post(
+  "/api/meta/feedback/run",
+  route(async () => {
+    const s = getSettings();
+    if (s.metaSendStages !== "on") throw new MetaError("Turn on “Send lead stages to Meta” in Settings → Meta Ads first.", 400);
+    if (!s.metaDatasetId) throw new MetaError("Add your dataset ID in Settings → Meta Ads first.", 400);
+    const r = await runFeedback();
+    return { ...r, status: feedbackStatus() };
+  }),
+);
+
 async function runMetaSync() {
   const r = await syncLeads();
   for (const l of r.newContactIds) await engine.fire({ type: "meta_lead", contactId: l.contactId, formName: l.formName, key: `meta:${l.contactId}` });
+  nudgeFeedback();
   return r;
 }
 
@@ -1338,6 +1360,7 @@ app.listen(port, () => {
   console.log(`  Agents indexed: ${allAgents().length}`);
   console.log(`  Meta Ads: ${s.metaAccessToken ? "connected" : "sample data (connect in Settings)"}`);
   engine.startEngine();
+  startFeedback();
 });
 
 export type { Contact };

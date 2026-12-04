@@ -2,6 +2,8 @@
 import express from "express";
 
 export const metaCalls: { method: string; path: string; params: Record<string, string> }[] = [];
+/** Conversions API batches posted to the test dataset, as the raw `data` strings. */
+export const datasetPosts: string[] = [];
 /** Extra lead-form submissions a test can add to FORM1. */
 export const extraLeads: Record<string, unknown>[] = [];
 const TOKEN = "EAA-test";
@@ -54,6 +56,19 @@ export function startMetaMock(port: number) {
     s.json({ data: [{ id: "111", name: "Spring Leads", status: "ACTIVE", effective_status: "ACTIVE", objective: "OUTCOME_LEADS", daily_budget: "5000" }, { id: "222", name: "Old Awareness", status: "PAUSED", effective_status: "PAUSED", objective: "OUTCOME_AWARENESS", lifetime_budget: "100000" }], paging: { cursors: { after: "x" } } }),
   );
   r.post("/111", (q, s) => s.json({ success: true, received: q.body }));
+  // Conversions API for CRM: lead stage events
+  r.get("/777000111", (_q, s) => s.json({ id: "777000111", name: "Bloom CRM events" }));
+  r.post("/777000111/events", (q, s) => {
+    const raw = String(q.body.data ?? "");
+    let events: unknown[];
+    try {
+      events = JSON.parse(raw);
+    } catch {
+      return void s.status(400).json({ error: { code: 100, message: "Invalid parameter: data" } });
+    }
+    datasetPosts.push(raw);
+    s.json({ events_received: events.length, fbtrace_id: "trace" });
+  });
   r.get("/PAGE1", (_q, s) => s.json({ id: "PAGE1", name: "Reyes Roofing Page", access_token: PAGE_TOKEN }));
   r.get("/PAGE1/leadgen_forms", (_q, s) => s.json({ data: [{ id: "FORM1", name: "Free Quote", status: "ACTIVE", leads_count: 2 }] }));
   r.get("/FORM1/leads", (_q, s) =>
