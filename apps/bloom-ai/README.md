@@ -74,6 +74,7 @@ Ready-made recipes:
 1. In **Meta Business Settings → Users → System users**, add a system user and assign it your ad account and Facebook Page.
 2. Generate a token with `ads_read`, `ads_management` (needed to create campaigns, pause them and change budgets), `leads_retrieval`, `pages_show_list`, `pages_read_engagement`, `pages_manage_ads` (needed to create lead forms), `pages_manage_metadata` and `business_management`. The first time a Page runs lead ads, a Page admin has to accept Meta's Lead Ads terms at facebook.com/ads/leadgen/tos.
 3. In Bloom AI, go to **Settings → Meta Ads**, paste the token, click **Test**, then pick the ad account and the Page that owns your lead forms. Turn on auto-sync to pull new leads every 5 minutes.
+4. Optional, for instant leads: in Zapier, make a Zap with **Facebook Lead Ads → New Lead** as the trigger and **Webhooks by Zapier → POST** as the action. Post to the "Meta lead ads through Zapier" URL under Automations → Safety & settings (`/api/webhooks/meta-lead/<secret>`). Send `id`, `form_name`, `campaign_name`, `platform` and each form answer by its field name (`full_name`, `email`, `phone_number`…), as form fields or JSON. A lead that arrives both ways is only added once, and it starts the same Meta-lead automations as the sync.
 
 Leads from lead forms become GoHighLevel contacts tagged `meta-lead` (plus `facebook` or `instagram`), with every answer saved as a note. They fire your "Meta lead" automations. ROAS uses **revenue from won deals** for contacts that came from Meta, not Meta's own conversion estimate.
 

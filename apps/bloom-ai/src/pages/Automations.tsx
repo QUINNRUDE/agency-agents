@@ -455,6 +455,7 @@ function EngineSettingsPanel({ settings, onSave }: { settings: EngineSettings; o
     }
   }, [settings.timezone]);
   const hook = `${window.location.origin.replace(":5173", ":4400")}/api/webhooks/ghl/${settings.webhookSecret}`;
+  const zapHook = `${window.location.origin.replace(":5173", ":4400")}/api/webhooks/meta-lead/${settings.webhookSecret}`;
   return (
     <div className="grid-halves">
       <Card title="Safety switches">
@@ -509,6 +510,20 @@ function EngineSettingsPanel({ settings, onSave }: { settings: EngineSettings; o
             <button className="btn" onClick={() => void navigator.clipboard.writeText(hook).then(() => toast("Webhook URL copied"))}><Copy /> Copy</button>
           </div>
           <div className="faint">GoHighLevel must be able to reach this address — when running on your own computer, expose it with a tunnel (e.g. Cloudflare Tunnel) or deploy Bloom AI to a server.</div>
+        </div>
+      </Card>
+      <Card title="Meta lead ads through Zapier (optional)">
+        <div className="stack small">
+          <div className="muted">Bloom AI pulls new lead-form leads from Meta every 5 minutes when auto-sync is on. To get each lead the second it's submitted, send it here from Zapier:</div>
+          <ol className="steps">
+            <li>New Zap: trigger <b>Facebook Lead Ads → New Lead</b>, pick your Page and form.</li>
+            <li>Action <b>Webhooks by Zapier → POST</b> to this URL. Data: <code>id</code>, <code>form_name</code>, <code>campaign_name</code>, <code>platform</code>, and every form answer by its field name (<code>full_name</code>, <code>email</code>, <code>phone_number</code>…).</li>
+          </ol>
+          <div className="row">
+            <input className="input mono" readOnly value={zapHook} onFocus={(e) => e.currentTarget.select()} />
+            <button className="btn" onClick={() => void navigator.clipboard.writeText(zapHook).then(() => toast("Zapier URL copied"))}><Copy /> Copy</button>
+          </div>
+          <div className="faint">Keep this URL private: anyone with it can add leads. The same lead arriving from Zapier and the 5-minute sync is only added once.</div>
         </div>
       </Card>
     </div>

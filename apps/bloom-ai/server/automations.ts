@@ -950,9 +950,16 @@ export async function preview(automation: Automation, contactId: string) {
   return out;
 }
 
+/** Throws a 403 unless `secret` is this workspace's webhook secret (compared in constant time). */
+export function checkWebhookSecret(secret: string): void {
+  const want = Buffer.from(db.read().settings.webhookSecret);
+  const got = Buffer.from(secret ?? "");
+  if (!got.length || got.length !== want.length || !crypto.timingSafeEqual(got, want)) throw Object.assign(new Error("Invalid webhook secret"), { status: 403 });
+}
+
 /** GoHighLevel workflow webhook → engine events. */
 export async function handleWebhook(secret: string, payload: Record<string, unknown>): Promise<{ ok: boolean; fired: number }> {
-  if (!secret || secret !== db.read().settings.webhookSecret) throw Object.assign(new Error("Invalid webhook secret"), { status: 403 });
+  checkWebhookSecret(secret);
   const s = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
   const o = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
   const contactId = s(payload.contact_id) || s(payload.contactId) || s(o(payload.contact).id) || s(payload.id);

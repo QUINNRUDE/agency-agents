@@ -229,6 +229,27 @@ try {
     assert.ok(log.some((l: { contactName: string; status: string; reason: string }) => l.contactName === "Omar Haddad" && l.status === "skipped" && /No permission to text/.test(l.reason)));
   });
 
+  await test("a lead Zapier posts lands in the CRM at once, starts the Meta-lead automation, and isn't added twice", async () => {
+    const bad = await j("POST", "/api/webhooks/meta-lead/nope", { full_name: "X" }, false);
+    assert.equal(bad._status, 403);
+    // Webhooks by Zapier sends form fields by default, not JSON.
+    const form = new URLSearchParams({ id: "Z1", form_name: "Roof Inspection", campaign_name: "Spring roofs", platform: "ig", full_name: "Theo Grant", email: "theo@example.com", phone_number: "+15125550166", "what_needs_fixing?": "Hail damage" });
+    const post = () => fetch(`${base}/api/webhooks/meta-lead/${settings.webhookSecret}`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form }).then((r) => r.json());
+    const r = await post();
+    assert.equal(r.status, "imported");
+    const created = calls.filter((c) => c.method === "POST" && c.path === "/contacts/").at(-1)?.body as { firstName: string; lastName: string; tags: string[]; source: string };
+    assert.deepEqual([created.firstName, created.lastName, created.source], ["Theo", "Grant", "Meta Lead Ad — Roof Inspection"]);
+    assert.ok(created.tags.includes("instagram"));
+    assert.ok(calls.some((c) => c.method === "POST" && c.path === `/contacts/${r.contactId}/notes` && JSON.stringify(c.body).includes("what needs fixing?: Hail damage")));
+    assert.equal((await post()).status, "skipped");
+    const leads = await j("GET", "/api/meta/leads");
+    assert.equal(leads.filter((l: { leadId: string }) => l.leadId === "Z1").length, 1);
+    await tick();
+    assert.equal(sent("SMS", r.contactId).length, 1);
+    const empty = await j("POST", `/api/webhooks/meta-lead/${settings.webhookSecret}`, { id: "Z2", form_name: "Roof Inspection" }, false);
+    assert.equal(empty._status, 400);
+  });
+
   type StageEvent = { event_name: string; event_time: number; action_source: string; user_data: { lead_id: string | number; em?: string[]; ph?: string[] }; custom_data: Record<string, string> };
   // Lead IDs arrive as bare numbers too long for JS numbers, so read them back as text.
   const stageEvents = () => datasetPosts.flatMap((raw) => JSON.parse(raw.replace(/"lead_id":(\d+)/g, '"lead_id":"$1"')) as StageEvent[]);

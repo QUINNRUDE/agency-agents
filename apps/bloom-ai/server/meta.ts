@@ -252,11 +252,165 @@ export interface SyncResult {
   newContactIds: { contactId: string; formName: string; campaignName: string }[];
 }
 
+interface RawLead {
+  leadId: string;
+  formId: string;
+  formName: string;
+  campaignName: string;
+  adName: string;
+  platform: "Facebook" | "Instagram";
+  createdAt: string;
+  answers: { name: string; value: string }[];
+}
+
+interface ImportContext {
+  c: ReturnType<typeof crm>;
+  known: Set<string>;
+  byEmail: Map<string, Contact>;
+  byPhone: Map<string, Contact>;
+}
+
+type ImportResult = { status: "skipped" | "matched" | "imported"; contactId: string; createdAt: string };
+
+const phoneKey = (v: string) => v.replace(/\D/g, "").slice(-10);
+
+async function importContext(): Promise<ImportContext> {
+  const c = crm();
+  const existing = await c.listContacts({ limit: 2000 });
+  return {
+    c,
+    known: new Set(localDb.read().metaLeads.map((l) => l.leadId)),
+    byEmail: new Map(existing.filter((x) => x.email).map((x) => [x.email.toLowerCase(), x])),
+    byPhone: new Map(existing.filter((x) => x.phone).map((x) => [phoneKey(x.phone), x])),
+  };
+}
+
+/** Puts one Lead Ads submission into the CRM: matches an existing contact by email/phone or creates one, adds a note, and records it. */
+async function importLead(lead: RawLead, ctx: ImportContext): Promise<ImportResult> {
+  const { c } = ctx;
+  if (ctx.known.has(lead.leadId)) return { status: "skipped", contactId: "", createdAt: lead.createdAt };
+  const fields: Record<string, string> = {};
+  const extra: string[] = [];
+  let textAnswer: "yes" | "no" | "" = "";
+  for (const { name, value } of lead.answers) {
+    const key = FIELD_MAP[name.toLowerCase()];
+    if (key) fields[key] = value;
+    else if (value) extra.push(`${name.replace(/_/g, " ")}: ${value}`);
+    if (CONSENT_QUESTION.test(name) && value) textAnswer = /^\s*(yes|y)\b/i.test(value) ? "yes" : "no";
+  }
+  // The form's "Can we text you?" answer decides whether automations may text them.
+  const consentTags = textAnswer === "yes" ? ["sms-ok"] : textAnswer === "no" ? ["no-texts"] : [];
+  if (fields.fullName && !fields.firstName) {
+    const parts = fields.fullName.trim().split(/\s+/);
+    fields.firstName = parts[0] ?? "";
+    fields.lastName = parts.slice(1).join(" ");
+  }
+  const { formName, campaignName, platform, createdAt } = lead;
+  const note = [
+    `New ${platform} Lead Ad submission — form “${formName}”`,
+    campaignName && `Campaign: ${campaignName}${lead.adName ? ` · Ad: ${lead.adName}` : ""}`,
+    ...extra,
+    `Submitted ${new Date(createdAt).toLocaleString("en-US")}`,
+    "\n— Synced by Bloom AI",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const match = (fields.email && ctx.byEmail.get(fields.email.toLowerCase())) || (fields.phone && ctx.byPhone.get(phoneKey(fields.phone)));
+  let contactId: string;
+  let status: ImportResult["status"];
+  if (match) {
+    contactId = match.id;
+    await c.addTags(contactId, ["meta-lead", ...consentTags]).catch(() => undefined);
+    status = "matched";
+  } else {
+    const created = await c.createContact({
+      firstName: fields.firstName,
+      lastName: fields.lastName,
+      email: fields.email,
+      phone: fields.phone,
+      companyName: fields.companyName,
+      city: fields.city,
+      state: fields.state,
+      website: fields.website,
+      source: `Meta Lead Ad — ${formName}`.slice(0, 80),
+      tags: ["meta-lead", platform.toLowerCase(), ...consentTags],
+    });
+    contactId = created.id;
+    if (created.email) ctx.byEmail.set(created.email.toLowerCase(), created);
+    if (created.phone) ctx.byPhone.set(phoneKey(created.phone), created);
+    status = "imported";
+  }
+  await c.addNote(contactId, note).catch(() => undefined);
+  const record: MetaLead = {
+    leadId: lead.leadId,
+    formId: lead.formId,
+    formName,
+    campaignName,
+    adName: lead.adName,
+    platform,
+    createdAt,
+    contactId,
+    name: [fields.firstName, fields.lastName].filter(Boolean).join(" ") || fields.email || fields.phone || "Lead",
+    email: fields.email ?? "",
+    phone: fields.phone ?? "",
+  };
+  ctx.known.add(lead.leadId);
+  localDb.update((d) => {
+    d.metaLeads.unshift(record);
+    d.metaLeads = d.metaLeads.slice(0, 5000);
+  });
+  return { status, contactId, createdAt };
+}
+
+// Lead fields Zapier sends that describe the lead/ad rather than answer a form question.
+const ZAPIER_META_KEYS = new Set(["id", "lead_id", "leadgen_id", "created_time", "form_id", "form_name", "ad_id", "ad_name", "adset_id", "adset_name", "campaign_id", "campaign_name", "page_id", "platform", "is_organic", "field_data", "fields"]);
+
+/**
+ * A new lead posted by Zapier ("Facebook Lead Ads → New Lead" then a webhook POST).
+ * Accepts Meta's field_data list, a `fields` object, or the form answers as top-level keys (full_name, email, phone_number…).
+ */
+export async function importZapierLead(body: Json): Promise<ImportResult & { formName: string }> {
+  const answers: { name: string; value: string }[] = [];
+  for (const fd of arr(body.field_data).map(obj)) answers.push({ name: str(fd.name), value: Array.isArray(fd.values) ? arr(fd.values).map(str).join(", ") : str(fd.value) });
+  for (const [name, v] of Object.entries(obj(body.fields))) answers.push({ name, value: Array.isArray(v) ? v.map(str).join(", ") : str(v) });
+  for (const [name, v] of Object.entries(body)) if (!ZAPIER_META_KEYS.has(name.toLowerCase())) answers.push({ name, value: Array.isArray(v) ? v.map(str).join(", ") : str(v) });
+  const contactish = answers.some((a) => a.value && /^(full_name|first_name|last_name|email|phone_number|phone)$/i.test(a.name));
+  if (!contactish) throw new MetaError("No name, email or phone in this lead. Map the lead's full_name, email and phone_number fields in the Zapier step.", 400);
+  const formName = str(body.form_name) || (str(body.form_id) ? `Form ${str(body.form_id)}` : "Lead form");
+  const created = str(body.created_time);
+  const when = new Date(/^\d+$/.test(created) ? Number(created) * 1000 : created || Date.now());
+  const time = Number.isNaN(when.getTime()) ? new Date().toISOString() : when.toISOString();
+  // Without Meta's lead ID, the same person posted twice in one minute is treated as one lead.
+  const fallbackId = `zap:${answers.map((a) => a.value).join("|").toLowerCase()}:${time.slice(0, 16)}`;
+  const r = await oneAtATime(async () => importLead(
+    {
+      leadId: str(body.id) || str(body.lead_id) || str(body.leadgen_id) || fallbackId,
+      formId: str(body.form_id),
+      formName,
+      campaignName: str(body.campaign_name),
+      adName: str(body.ad_name),
+      platform: /^(ig|instagram)$/i.test(str(body.platform)) ? "Instagram" : "Facebook",
+      createdAt: time,
+      answers,
+    },
+    await importContext(),
+  ));
+  return { ...r, formName };
+}
+
 let syncing: Promise<SyncResult> | null = null;
+let lane: Promise<unknown> = Promise.resolve();
+/** Sync and Zapier posts take turns, so the same person arriving both ways can't become two contacts. */
+function oneAtATime<T>(fn: () => Promise<T>): Promise<T> {
+  const run = lane.then(fn, fn);
+  lane = run.catch(() => undefined);
+  return run;
+}
 
 /** Pulls new Lead Ads submissions from every form on the connected Page into the CRM. */
 export function syncLeads(): Promise<SyncResult> {
-  syncing ??= doSync().finally(() => {
+  syncing ??= oneAtATime(doSync).finally(() => {
     syncing = null;
   });
   return syncing;
@@ -268,13 +422,9 @@ async function doSync(): Promise<SyncResult> {
   const token = await pageToken(s.metaPageId);
   const forms = await graph<Json>(`${s.metaPageId}/leadgen_forms`, { fields: "id,name", limit: "100" }, { token });
   const state = localDb.read();
-  const known = new Set(state.metaLeads.map((l) => l.leadId));
   const since = state.metaSync.lastLeadTime ? Math.floor(new Date(state.metaSync.lastLeadTime).getTime() / 1000) - 3600 : Math.floor(Date.now() / 1000) - 30 * 86400;
   const result: SyncResult = { imported: 0, matched: 0, skipped: 0, forms: arr(forms.data).length, newContactIds: [] };
-  const c = crm();
-  const existing = await c.listContacts({ limit: 2000 });
-  const byEmail = new Map(existing.filter((x) => x.email).map((x) => [x.email.toLowerCase(), x]));
-  const byPhone = new Map(existing.filter((x) => x.phone).map((x) => [x.phone.replace(/\D/g, "").slice(-10), x]));
+  const ctx = await importContext();
   let newest = state.metaSync.lastLeadTime;
 
   for (const f of arr(forms.data).map(obj)) {
@@ -286,86 +436,29 @@ async function doSync(): Promise<SyncResult> {
       limit: "200",
     }, { token });
     for (const l of arr(leads.data).map(obj)) {
-      const leadId = str(l.id);
-      if (known.has(leadId)) {
+      const r = await importLead(
+        {
+          leadId: str(l.id),
+          formId,
+          formName,
+          campaignName: str(l.campaign_name),
+          adName: str(l.ad_name),
+          platform: str(l.platform) === "ig" ? "Instagram" : "Facebook",
+          createdAt: str(l.created_time) ? new Date(str(l.created_time)).toISOString() : new Date().toISOString(),
+          answers: arr(l.field_data).map(obj).map((fd) => ({ name: str(fd.name), value: arr(fd.values).map(str).join(", ") })),
+        },
+        ctx,
+      );
+      if (r.status === "skipped") {
         result.skipped++;
         continue;
       }
-      const fields: Record<string, string> = {};
-      const extra: string[] = [];
-      let textAnswer: "yes" | "no" | "" = "";
-      for (const fd of arr(l.field_data).map(obj)) {
-        const name = str(fd.name);
-        const value = arr(fd.values).map(str).join(", ");
-        const key = FIELD_MAP[name.toLowerCase()];
-        if (key) fields[key] = value;
-        else if (value) extra.push(`${name.replace(/_/g, " ")}: ${value}`);
-        if (CONSENT_QUESTION.test(name) && value) textAnswer = /^\s*(yes|y)\b/i.test(value) ? "yes" : "no";
-      }
-      // The form's "Can we text you?" answer decides whether automations may text them.
-      const consentTags = textAnswer === "yes" ? ["sms-ok"] : textAnswer === "no" ? ["no-texts"] : [];
-      if (fields.fullName && !fields.firstName) {
-        const parts = fields.fullName.trim().split(/\s+/);
-        fields.firstName = parts[0] ?? "";
-        fields.lastName = parts.slice(1).join(" ");
-      }
-      const createdAt = str(l.created_time) ? new Date(str(l.created_time)).toISOString() : new Date().toISOString();
-      if (!newest || createdAt > newest) newest = createdAt;
-      const campaignName = str(l.campaign_name);
-      const platform = str(l.platform) === "ig" ? "Instagram" : "Facebook";
-      const note = [
-        `New ${platform} Lead Ad submission — form “${formName}”`,
-        campaignName && `Campaign: ${campaignName}${str(l.ad_name) ? ` · Ad: ${str(l.ad_name)}` : ""}`,
-        ...extra,
-        `Submitted ${new Date(createdAt).toLocaleString("en-US")}`,
-        "\n— Synced by Bloom AI",
-      ]
-        .filter(Boolean)
-        .join("\n");
-
-      const match = (fields.email && byEmail.get(fields.email.toLowerCase())) || (fields.phone && byPhone.get(fields.phone.replace(/\D/g, "").slice(-10)));
-      let contactId: string;
-      if (match) {
-        contactId = match.id;
-        await c.addTags(contactId, ["meta-lead", ...consentTags]).catch(() => undefined);
-        result.matched++;
-      } else {
-        const created = await c.createContact({
-          firstName: fields.firstName,
-          lastName: fields.lastName,
-          email: fields.email,
-          phone: fields.phone,
-          companyName: fields.companyName,
-          city: fields.city,
-          state: fields.state,
-          website: fields.website,
-          source: `Meta Lead Ad — ${formName}`.slice(0, 80),
-          tags: ["meta-lead", platform.toLowerCase(), ...consentTags],
-        });
-        contactId = created.id;
-        if (created.email) byEmail.set(created.email.toLowerCase(), created);
+      if (!newest || r.createdAt > newest) newest = r.createdAt;
+      if (r.status === "matched") result.matched++;
+      else {
         result.imported++;
-        result.newContactIds.push({ contactId, formName, campaignName });
+        result.newContactIds.push({ contactId: r.contactId, formName, campaignName: str(l.campaign_name) });
       }
-      await c.addNote(contactId, note).catch(() => undefined);
-      const record: MetaLead = {
-        leadId,
-        formId,
-        formName,
-        campaignName,
-        adName: str(l.ad_name),
-        platform,
-        createdAt,
-        contactId,
-        name: [fields.firstName, fields.lastName].filter(Boolean).join(" ") || fields.email || fields.phone || "Lead",
-        email: fields.email ?? "",
-        phone: fields.phone ?? "",
-      };
-      known.add(leadId);
-      localDb.update((d) => {
-        d.metaLeads.unshift(record);
-        d.metaLeads = d.metaLeads.slice(0, 5000);
-      });
     }
   }
   localDb.update((d) => {

@@ -7,7 +7,7 @@ import { authEnabled, authMiddleware, hosted, mountAuthRoutes } from "./auth.ts"
 import { generateMessage, PLAYBOOKS, streamAgent, testClaude } from "./ai.ts";
 import * as engine from "./automations.ts";
 import * as broadcasts from "./broadcasts.ts";
-import { actId, metaOverview, MetaError, sampleDrafts, syncLeads, testMeta, updateCampaign, listForms, type MetaOverview } from "./meta.ts";
+import { actId, importZapierLead, metaOverview, MetaError, sampleDrafts, syncLeads, testMeta, updateCampaign, listForms, type MetaOverview } from "./meta.ts";
 import { feedbackStatus, nudgeFeedback, runFeedback, startFeedback, testDataset } from "./metaFeedback.ts";
 import { adAssets, createCampaign, CTAS, parseCampaign, searchLocations, writeAdCopy } from "./adBuilder.ts";
 import { getSettings, publicSettings, saveSettings } from "./config.ts";
@@ -26,6 +26,8 @@ app.disable("x-powered-by");
 const BIG_BODY = (req: Request) => req.method === "POST" && req.path === "/api/meta/campaigns";
 const smallJson = express.json({ limit: "2mb" });
 app.use((req, res, next) => (BIG_BODY(req) ? next() : smallJson(req, res, next)));
+// Zapier and GoHighLevel webhooks may post form-encoded bodies instead of JSON.
+app.use("/api/webhooks", express.urlencoded({ extended: false, limit: "1mb" }));
 mountAuthRoutes(app);
 app.use(authMiddleware);
 // CRM data must never come from a browser or phone cache (for example right after demo data is removed).
@@ -1220,6 +1222,29 @@ app.post(
   route(async (req, res) => {
     try {
       return await engine.handleWebhook(param(req, "secret"), req.body ?? {});
+    } catch (err) {
+      res.status((err as { status?: number }).status ?? 500);
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  }),
+);
+
+/**
+ * Zapier "Facebook Lead Ads → New Lead" → "Webhooks by Zapier: POST" posts here, so a lead lands in the CRM
+ * the moment it's submitted instead of at the next 5-minute sync. Same secret as the GoHighLevel webhook.
+ */
+app.post(
+  "/api/webhooks/meta-lead/:secret",
+  route(async (req, res) => {
+    try {
+      engine.checkWebhookSecret(param(req, "secret"));
+      const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? (req.body as Record<string, unknown>) : {};
+      const r = await importZapierLead(body);
+      if (r.status === "imported") {
+        await engine.fire({ type: "meta_lead", contactId: r.contactId, formName: r.formName, key: `meta:${r.contactId}` });
+        nudgeFeedback();
+      }
+      return { ok: true, status: r.status, contactId: r.contactId };
     } catch (err) {
       res.status((err as { status?: number }).status ?? 500);
       return { error: err instanceof Error ? err.message : String(err) };
