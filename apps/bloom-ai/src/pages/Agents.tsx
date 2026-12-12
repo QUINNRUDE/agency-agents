@@ -50,7 +50,7 @@ export function Agents() {
         </div>
       </div>
 
-      <Card title="Wired into your workflow" sub="These run from client, call and prospect screens">
+      <Card title="Wired into your workflow" sub="These run from client, call, prospect and ad screens">
         <div className="table-wrap">
           <table className="table">
             <thead><tr><th>Playbook</th><th>Agent</th><th>Where</th></tr></thead>
@@ -59,7 +59,7 @@ export function Agents() {
                 <tr key={p.id} className="clickable" onClick={() => setParams({ open: p.agentSlug })}>
                   <td><div style={{ fontWeight: 550 }}>{p.label}</div><div className="faint small">{p.summary}</div></td>
                   <td>{p.agentName}</td>
-                  <td className="small muted">{p.id === "pipeline-review" ? "Pipeline" : p.id === "prospect-pitch" ? "Find clients" : ["objection", "call-summary", "cold-call-script"].includes(p.id) ? "Call workspace" : "Client profile, calls"}</td>
+                  <td className="small muted">{p.id.startsWith("ads-") ? "Meta Ads → Ad agents" : p.id === "pipeline-review" ? "Pipeline" : p.id === "prospect-pitch" ? "Find clients" : ["objection", "call-summary", "cold-call-script"].includes(p.id) ? "Call workspace" : "Client profile, calls"}</td>
                 </tr>
               ))}
             </tbody>

@@ -1021,7 +1021,7 @@ app.post("/api/ai/playbook", async (req, res, next) => {
     }
     let context = "";
     if (pb.id === "pipeline-review") context = await pipelineContext();
-    else if (pb.id === "ads-review") context = await adsContext();
+    else if (pb.id.startsWith("ads-")) context = await adsContext();
     else if (b.prospectId) {
       const p = localDb.read().prospects.find((x) => x.id === b.prospectId);
       if (!p) throw new CrmError("Prospect not found", 404);

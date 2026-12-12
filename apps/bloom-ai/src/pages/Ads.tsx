@@ -10,6 +10,8 @@ import { Banner, Card, Empty, ErrorState, LoadingRows, Modal, Skeleton, useAsync
 import { Sparkline, Toggle } from "../components/brand.tsx";
 import { ConfirmModal } from "../components/crm.tsx";
 
+const AD_PLAYBOOKS = ["ads-review", "ads-audit", "ads-creative", "ads-tracking", "ads-google", "ads-retargeting", "ads-search-terms"];
+
 interface Campaign {
   id: string;
   name: string;
@@ -155,7 +157,7 @@ export function Ads() {
               {accounts.data?.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
           )}
-          <button className="btn" onClick={() => setReview(true)}><Sparkles /> AI ad review</button>
+          <button className="btn" onClick={() => setReview(true)}><Sparkles /> Ad agents</button>
           <button className="btn" onClick={sync} disabled={syncing || !status?.has.meta || !d?.hasPage} title={!d?.hasPage ? "Pick your Facebook Page in Settings → Meta Ads" : "Pull new lead-form leads into the CRM"}>
             <RefreshCw className={syncing ? "spin" : ""} style={syncing ? { animation: "spin 0.8s linear infinite" } : undefined} /> Sync leads
           </button>
@@ -332,8 +334,12 @@ export function Ads() {
       </Card>
 
       {review && (
-        <Modal title="AI ad performance review" onClose={() => setReview(false)} wide>
-          <AiPanel playbookIds={["ads-review"]} />
+        <Modal title="Ad agents" onClose={() => setReview(false)} wide>
+          <AiPanel
+            playbookIds={AD_PLAYBOOKS}
+            extraLabel="Anything to add"
+            extraPlaceholder="Optional: anything the agent should know, or paste a Google Ads search terms report for Search terms cleanup"
+          />
         </Modal>
       )}
       {confirm?.next === "PAUSED" && (
