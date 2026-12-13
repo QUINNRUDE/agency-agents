@@ -25,6 +25,18 @@ export interface NewForm {
   websiteUrl: string;
 }
 
+export type AdImage = { base64: string; filename: string } | { hash: string };
+
+/** One card of a carousel ad. Headline and description fall back to the ad's own. */
+export interface CarouselCard {
+  image: AdImage;
+  headline: string;
+  description: string;
+}
+
+export const CAROUSEL_MIN = 2;
+export const CAROUSEL_MAX = 10;
+
 export interface NewCampaign {
   name: string;
   adAccountId: string;
@@ -39,7 +51,10 @@ export interface NewCampaign {
   headline: string;
   description: string;
   cta: Cta;
-  image: { base64: string; filename: string } | { hash: string };
+  /** The single image. Unused when `cards` is set. */
+  image: AdImage | null;
+  /** 2–10 cards make a carousel ad; empty = a single-image ad. */
+  cards: CarouselCard[];
   form: { id: string } | { create: NewForm };
   dailyBudget: number;
   launch: boolean;
@@ -83,15 +98,30 @@ export function parseCampaign(body: unknown): { ok: true; input: NewCampaign } |
   if (!headline) errors.push("Add a headline.");
   const cta: Cta = isCta(b.cta) ? b.cta : "GET_QUOTE";
 
-  const img = obj(b.image);
-  let image: NewCampaign["image"] | null = null;
-  if (str(img.hash)) image = { hash: str(img.hash) };
-  else if (str(img.base64)) {
+  const readImage = (v: unknown, label: string): AdImage | null => {
+    const img = obj(v);
+    if (str(img.hash)) return { hash: str(img.hash) };
+    if (!str(img.base64)) return null;
     const base64 = str(img.base64).replace(/^data:image\/[a-z+]+;base64,/i, "");
-    if (base64.length > 11_000_000) errors.push("The image is too big. Use one under 8 MB.");
-    image = { base64, filename: str(img.filename).replace(/[^\w.-]/g, "_").slice(0, 80) || "ad.jpg" };
+    if (base64.length > 11_000_000) errors.push(`${label} is too big. Use one under 8 MB.`);
+    return { base64, filename: str(img.filename).replace(/[^\w.-]/g, "_").slice(0, 80) || "ad.jpg" };
+  };
+  const rawCards = arr(b.cards);
+  const cards: CarouselCard[] = [];
+  let image: AdImage | null = null;
+  if (rawCards.length) {
+    if (rawCards.length < CAROUSEL_MIN) errors.push(`A carousel needs at least ${CAROUSEL_MIN} images.`);
+    if (rawCards.length > CAROUSEL_MAX) errors.push(`A carousel can have at most ${CAROUSEL_MAX} images.`);
+    rawCards.slice(0, CAROUSEL_MAX).forEach((raw, i) => {
+      const c = obj(raw);
+      const img = readImage(c.image, `Carousel image ${i + 1}`);
+      if (!img) errors.push(`Add an image to carousel card ${i + 1}.`);
+      else cards.push({ image: img, headline: str(c.headline).trim().slice(0, 255), description: str(c.description).trim().slice(0, 255) });
+    });
+  } else {
+    image = readImage(b.image, "The image");
+    if (!image) errors.push("Add an image for the ad.");
   }
-  if (!image) errors.push("Add an image for the ad.");
 
   const f = obj(b.form);
   let form: NewCampaign["form"] | null = null;
@@ -115,10 +145,10 @@ export function parseCampaign(body: unknown): { ok: true; input: NewCampaign } |
   if (dailyBudget > 10_000) errors.push("That daily budget is over $10,000. Set big budgets in Meta Ads Manager.");
   if (b.specialCategory === true) errors.push("Ads about housing, jobs, credit or politics have special rules. Create those in Meta Ads Manager.");
 
-  if (errors.length || !image || !form) return { ok: false, errors };
+  if (errors.length || (!image && !cards.length) || !form) return { ok: false, errors };
   return {
     ok: true,
-    input: { name, adAccountId: text("adAccountId", 40), pageId, instagramId: text("instagramId", 40), locations, ageMin, ageMax, primaryText, headline, description, cta, image, form, dailyBudget, launch: b.launch === true },
+    input: { name, adAccountId: text("adAccountId", 40), pageId, instagramId: text("instagramId", 40), locations, ageMin, ageMax, primaryText, headline, description, cta, image, cards, form, dailyBudget, launch: b.launch === true },
   };
 }
 
@@ -219,7 +249,7 @@ export function formQuestions(f: NewForm): Json[] {
   return q;
 }
 
-async function uploadImage(act: string, image: NewCampaign["image"]): Promise<string> {
+async function uploadImage(act: string, image: AdImage): Promise<string> {
   if ("hash" in image) return image.hash;
   const res = await graph<Json>(`${act}/adimages`, { bytes: image.base64, name: image.filename }, { method: "POST" });
   const first = obj(Object.values(obj(res.images))[0]);
@@ -265,7 +295,18 @@ export async function createCampaign(input: NewCampaign): Promise<CreateResult> 
   const budget = Math.round(input.dailyBudget * minorFactor(str(account.currency) || "USD"));
 
   // Image and form first: they are the steps most likely to be rejected, and nothing has been created yet.
-  const imageHash = await uploadImage(act, input.image);
+  // A carousel's images upload one at a time, in card order, so a rejected one is named.
+  const cardHashes: string[] = [];
+  for (const [i, card] of input.cards.entries()) {
+    try {
+      cardHashes.push(await uploadImage(act, card.image));
+    } catch (err) {
+      if (err instanceof MetaError) throw new MetaError(`Carousel image ${i + 1}: ${err.message}`, err.status);
+      throw err;
+    }
+  }
+  const imageHash = input.cards.length ? "" : input.image ? await uploadImage(act, input.image) : "";
+  if (!input.cards.length && !imageHash) throw new MetaError("Add an image for the ad.", 400);
   const formId = "id" in input.form ? input.form.id : await createForm(input.pageId, input.form.create);
 
   const campaign = await graph<Json>(
@@ -297,14 +338,23 @@ export async function createCampaign(input: NewCampaign): Promise<CreateResult> 
       },
       { method: "POST" },
     );
-    const linkData: Json = {
-      image_hash: imageHash,
-      link: "http://fb.me/",
-      message: input.primaryText,
-      name: input.headline,
-      call_to_action: { type: input.cta, value: { lead_gen_form_id: formId } },
-    };
-    if (input.description) linkData.description = input.description;
+    const cta = { type: input.cta, value: { lead_gen_form_id: formId } };
+    const linkData: Json = { link: "http://fb.me/", message: input.primaryText, call_to_action: cta };
+    if (input.cards.length) {
+      linkData.child_attachments = input.cards.map((card, i) => {
+        const child: Json = { image_hash: cardHashes[i], link: "http://fb.me/", name: card.headline || input.headline, call_to_action: cta };
+        const description = card.description || input.description;
+        if (description) child.description = description;
+        return child;
+      });
+      // Keep the cards in the order they were made, and skip Meta's extra "see more" end card.
+      linkData.multi_share_optimized = false;
+      linkData.multi_share_end_card = false;
+    } else {
+      linkData.image_hash = imageHash;
+      linkData.name = input.headline;
+      if (input.description) linkData.description = input.description;
+    }
     const story: Json = { page_id: input.pageId, link_data: linkData };
     if (input.instagramId) story.instagram_user_id = input.instagramId;
     const creative = await graph<Json>(`${act}/adcreatives`, { name: `${input.name} · creative`, object_story_spec: JSON.stringify(story) }, { method: "POST" });

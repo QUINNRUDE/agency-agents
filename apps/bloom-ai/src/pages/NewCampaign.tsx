@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Check, CircleAlert, ImagePlus, MapPin, Rocket, Save, Search, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Check, CircleAlert, ImagePlus, MapPin, Rocket, Save, Search, Sparkles, Trash2, X } from "lucide-react";
 import { api } from "../lib/api.ts";
 import { money } from "../lib/format.ts";
 import { Banner, Card, Field, Skeleton, Spinner, useAsync, useToast } from "../components/ui.tsx";
@@ -22,7 +22,59 @@ interface LeadForm {
 }
 
 const TYPE_LABEL: Record<Place["type"], string> = { city: "City", region: "State", zip: "ZIP" };
-const MAX_IMAGE = 8 * 1024 * 1024;
+const MAX_IMAGE = 20 * 1024 * 1024;
+const CAROUSEL_MAX = 10;
+// Photos bigger than this are shrunk in the browser so 10 carousel images still upload quickly.
+const SHRINK_OVER_BYTES = 1.5 * 1024 * 1024;
+const MAX_SIDE = 2160;
+
+interface PickedImage {
+  dataUrl: string;
+  filename: string;
+  width: number;
+  height: number;
+}
+
+interface CarouselCard extends PickedImage {
+  id: string;
+  headline: string;
+  description: string;
+}
+
+const loadImage = (src: string) =>
+  new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("That file couldn't be opened as an image."));
+    img.src = src;
+  });
+
+/** Reads a JPG or PNG, shrinking big photos to at most 2160 px as a high-quality JPG. Meta shows ads at 1080 px. */
+async function pickImage(file: File): Promise<PickedImage> {
+  if (!/^image\/(jpeg|png)$/.test(file.type)) throw new Error(`${file.name}: use a JPG or PNG image.`);
+  if (file.size > MAX_IMAGE) throw new Error(`${file.name} is over 20 MB. Export a smaller one.`);
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error(`${file.name} couldn't be read.`));
+    reader.readAsDataURL(file);
+  });
+  const img = await loadImage(dataUrl);
+  const { naturalWidth: w, naturalHeight: h } = img;
+  if (file.size <= SHRINK_OVER_BYTES && Math.max(w, h) <= MAX_SIDE) return { dataUrl, filename: file.name, width: w, height: h };
+  const scale = Math.min(1, MAX_SIDE / Math.max(w, h));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(w * scale);
+  canvas.height = Math.round(h * scale);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return { dataUrl, filename: file.name, width: w, height: h };
+  ctx.fillStyle = "#ffffff"; // a PNG's see-through parts become white, as Meta would show them
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return { dataUrl: canvas.toDataURL("image/jpeg", 0.9), filename: file.name.replace(/\.png$/i, ".jpg"), width: canvas.width, height: canvas.height };
+}
+
+let cardSeq = 0;
 
 function Step({ n, title, sub, children }: { n: number; title: string; sub?: string; children: React.ReactNode }) {
   return (
@@ -41,7 +93,7 @@ function Step({ n, title, sub, children }: { n: number; title: string; sub?: str
 }
 
 /** What the ad looks like in the Facebook feed. */
-function AdPreview({ page, text, headline, description, cta, image }: { page: string; text: string; headline: string; description: string; cta: Cta; image: string }) {
+function AdPreview({ page, text, headline, description, cta, image, cards }: { page: string; text: string; headline: string; description: string; cta: Cta; image: string; cards?: CarouselCard[] }) {
   const [more, setMore] = useState(false);
   const long = text.length > 125;
   return (
@@ -57,15 +109,32 @@ function AdPreview({ page, text, headline, description, cta, image }: { page: st
         {text ? (long && !more ? `${text.slice(0, 125).trimEnd()}… ` : `${text} `) : <span className="faint">Your ad text shows here.</span>}
         {long && !more && <button className="link-btn" onClick={() => setMore(true)}>See more</button>}
       </div>
-      <div className="fb-ad-image">{image ? <img src={image} alt="" /> : <span><ImagePlus /> 1080 × 1080 image</span>}</div>
-      <div className="fb-ad-foot">
-        <div style={{ minWidth: 0 }}>
-          <div className="fb-ad-domain">Form on Facebook</div>
-          <div className="fb-ad-headline ellipsis">{headline || "Your headline"}</div>
-          {description && <div className="fb-ad-desc ellipsis">{description}</div>}
+      {cards ? (
+        <div className="fb-carousel" tabIndex={0} aria-label="Carousel cards, scroll sideways">
+          {(cards.length ? cards : [null, null]).map((c, i) => (
+            <div className="fb-card" key={c?.id ?? i}>
+              <div className="fb-ad-image">{c ? <img src={c.dataUrl} alt="" /> : <span><ImagePlus /> Card {i + 1}</span>}</div>
+              <div className="fb-card-foot">
+                <div className="fb-ad-headline ellipsis">{c?.headline || headline || "Your headline"}</div>
+                {(c?.description || description) && <div className="fb-ad-desc ellipsis">{c?.description || description}</div>}
+                <span className="fb-ad-cta">{CTAS[cta]}</span>
+              </div>
+            </div>
+          ))}
         </div>
-        <span className="fb-ad-cta">{CTAS[cta]}</span>
-      </div>
+      ) : (
+        <>
+          <div className="fb-ad-image">{image ? <img src={image} alt="" /> : <span><ImagePlus /> 1080 × 1080 image</span>}</div>
+          <div className="fb-ad-foot">
+            <div style={{ minWidth: 0 }}>
+              <div className="fb-ad-domain">Form on Facebook</div>
+              <div className="fb-ad-headline ellipsis">{headline || "Your headline"}</div>
+              {description && <div className="fb-ad-desc ellipsis">{description}</div>}
+            </div>
+            <span className="fb-ad-cta">{CTAS[cta]}</span>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -118,7 +187,13 @@ export function NewCampaign() {
   };
 
   // 3 · The ad
-  const [image, setImage] = useState<{ dataUrl: string; filename: string; width: number; height: number } | null>(null);
+  const [format, setFormat] = useState<"single" | "carousel">("single");
+  const [image, setImage] = useState<PickedImage | null>(null);
+  const [cards, setCards] = useState<CarouselCard[]>([]);
+  const [adding, setAdding] = useState(false);
+  const cardsRef = useRef<HTMLInputElement>(null);
+  const swapRef = useRef<{ id: string } | null>(null);
+  const swapInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [primaryText, setPrimaryText] = useState("");
@@ -134,16 +209,45 @@ export function NewCampaign() {
 
   const readImage = (file: File | undefined) => {
     if (!file) return;
-    if (!/^image\/(jpeg|png)$/.test(file.type)) return toast("Use a JPG or PNG image.", "bad");
-    if (file.size > MAX_IMAGE) return toast("That image is over 8 MB. Export a smaller one.", "bad");
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result);
-      const img = new Image();
-      img.onload = () => setImage({ dataUrl, filename: file.name, width: img.naturalWidth, height: img.naturalHeight });
-      img.src = dataUrl;
-    };
-    reader.readAsDataURL(file);
+    pickImage(file)
+      .then(setImage)
+      .catch((e) => toast(e instanceof Error ? e.message : "Couldn't read that image", "bad"));
+  };
+
+  /** Adds images to the carousel in the order chosen, up to 10 cards. */
+  const addCards = async (files: FileList | File[] | null) => {
+    const list = Array.from(files ?? []);
+    if (!list.length) return;
+    const room = CAROUSEL_MAX - cards.length;
+    if (room <= 0) return toast(`A carousel holds up to ${CAROUSEL_MAX} images. Remove one to add another.`, "bad");
+    if (list.length > room) toast(`Only the first ${room} image${room > 1 ? "s were" : " was"} added: a carousel holds up to ${CAROUSEL_MAX}.`, "bad");
+    setAdding(true);
+    const added: CarouselCard[] = [];
+    for (const file of list.slice(0, room)) {
+      try {
+        added.push({ ...(await pickImage(file)), id: `card${++cardSeq}`, headline: "", description: "" });
+      } catch (e) {
+        toast(e instanceof Error ? e.message : `Couldn't read ${file.name}`, "bad");
+      }
+    }
+    setCards((c) => [...c, ...added].slice(0, CAROUSEL_MAX));
+    setAdding(false);
+  };
+  const updateCard = (id: string, patch: Partial<CarouselCard>) => setCards((list) => list.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  const moveCard = (i: number, by: number) =>
+    setCards((list) => {
+      const j = i + by;
+      if (j < 0 || j >= list.length) return list;
+      const next = [...list];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+  const swapCardImage = (file: File | undefined) => {
+    const target = swapRef.current;
+    if (!file || !target) return;
+    pickImage(file)
+      .then((img) => updateCard(target.id, img))
+      .catch((e) => toast(e instanceof Error ? e.message : "Couldn't read that image", "bad"));
   };
 
   // Name the area the way a person would: cities and states first, ZIP codes only if that's all there is.
@@ -193,17 +297,18 @@ export function NewCampaign() {
     if (!name.trim()) out.push("Campaign name");
     if (!pageId) out.push("Facebook Page");
     if (special) out.push("Special ad categories go through Meta Ads Manager");
-    if (!image) out.push("Ad image");
+    if (format === "single" && !image) out.push("Ad image");
+    if (format === "carousel" && cards.length < 2) out.push("At least 2 carousel images");
     if (!primaryText.trim()) out.push("Ad text");
     if (!headline.trim()) out.push("Headline");
     if (formMode === "existing" && !formId) out.push("Lead form");
     if (formMode === "new" && !/^https?:\/\/\S+\.\S+/.test(privacyUrl.trim())) out.push("Privacy policy link");
     if (daily < 1) out.push("Daily budget of at least $1");
     return out;
-  }, [name, pageId, special, image, primaryText, headline, formMode, formId, privacyUrl, daily]);
+  }, [name, pageId, special, format, image, cards.length, primaryText, headline, formMode, formId, privacyUrl, daily]);
 
   const create = async (launch: boolean) => {
-    if (!image) return;
+    if (format === "single" ? !image : cards.length < 2) return;
     setBusy(true);
     try {
       const r = await api.post<{ sample: boolean; status: string }>("/api/meta/campaigns", {
@@ -218,7 +323,9 @@ export function NewCampaign() {
         headline,
         description,
         cta,
-        image: { base64: image.dataUrl, filename: image.filename },
+        ...(format === "carousel"
+          ? { cards: cards.map((c) => ({ image: { base64: c.dataUrl, filename: c.filename }, headline: c.headline, description: c.description })) }
+          : { image: image ? { base64: image.dataUrl, filename: image.filename } : null }),
         form: formMode === "existing" ? { id: formId } : { create: { name: formName || `${name} form`, question, askTextConsent: askText, privacyUrl, websiteUrl } },
         dailyBudget: daily,
         specialCategory: special,
@@ -240,7 +347,8 @@ export function NewCampaign() {
   };
 
   const ready = missing.length === 0 && !busy;
-  const smallImage = image && (image.width < 600 || image.height < 600);
+  const smallImage = format === "single" && image && (image.width < 600 || image.height < 600);
+  const smallCards = format === "carousel" ? cards.filter((c) => c.width < 600 || c.height < 600).length : 0;
 
   return (
     <div className="page">
@@ -357,7 +465,75 @@ export function NewCampaign() {
             </div>
           </Step>
 
-          <Step n={3} title="The ad" sub="Image, words and button">
+          <Step n={3} title="The ad" sub="Images, words and button">
+            <div className="btn-group" role="group" aria-label="Ad format">
+              <button className={`btn sm ${format === "single" ? "on" : ""}`} aria-pressed={format === "single"} onClick={() => setFormat("single")}>Single image</button>
+              <button className={`btn sm ${format === "carousel" ? "on" : ""}`} aria-pressed={format === "carousel"} onClick={() => setFormat("carousel")}>Carousel (2–10 images)</button>
+            </div>
+            {format === "carousel" ? (
+              <div className="stack" style={{ gap: 10 }}>
+                <div
+                  className={`dropzone ${dragging ? "on" : ""}`}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragging(true);
+                  }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragging(false);
+                    void addCards(e.dataTransfer.files);
+                  }}
+                >
+                  <button className="dropzone-empty" onClick={() => cardsRef.current?.click()} disabled={adding || cards.length >= CAROUSEL_MAX}>
+                    {adding ? <Spinner /> : <ImagePlus />}
+                    <b>{cards.length ? `Add more images (${cards.length}/${CAROUSEL_MAX})` : "Add carousel images"}</b>
+                    <span className="faint small">Pick or drop several JPGs or PNGs at once. Square 1080 × 1080 works best, and every card should be the same shape.</span>
+                  </button>
+                  <input
+                    ref={cardsRef}
+                    type="file"
+                    accept="image/jpeg,image/png"
+                    multiple
+                    hidden
+                    onChange={(e) => {
+                      void addCards(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+                </div>
+                <input
+                  ref={swapInput}
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  hidden
+                  onChange={(e) => {
+                    swapCardImage(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+                {cards.length === 1 && <div className="faint small">Add at least one more image. A carousel needs 2 or more.</div>}
+                {cards.map((c, i) => (
+                  <div className="carousel-card" key={c.id}>
+                    <button className="carousel-thumb" onClick={() => { swapRef.current = { id: c.id }; swapInput.current?.click(); }} aria-label={`Change image on card ${i + 1}`} title="Change image">
+                      <img src={c.dataUrl} alt="" />
+                      <span className="carousel-num">{i + 1}</span>
+                    </button>
+                    <div className="stack" style={{ gap: 6, minWidth: 0 }}>
+                      <input className="input" value={c.headline} onChange={(e) => updateCard(c.id, { headline: e.target.value })} placeholder={headline ? `Headline (blank uses “${headline}”)` : "Card headline"} aria-label={`Card ${i + 1} headline`} maxLength={255} />
+                      <input className="input" value={c.description} onChange={(e) => updateCard(c.id, { description: e.target.value })} placeholder="Description (optional)" aria-label={`Card ${i + 1} description`} maxLength={255} />
+                      <div className="faint small ellipsis">{c.filename} · {c.width} × {c.height}</div>
+                    </div>
+                    <div className="carousel-actions">
+                      <button className="icon-btn" onClick={() => moveCard(i, -1)} disabled={i === 0} aria-label={`Move card ${i + 1} earlier`}><ChevronLeft /></button>
+                      <button className="icon-btn" onClick={() => moveCard(i, 1)} disabled={i === cards.length - 1} aria-label={`Move card ${i + 1} later`}><ChevronRight /></button>
+                      <button className="icon-btn" onClick={() => setCards((l) => l.filter((x) => x.id !== c.id))} aria-label={`Remove card ${i + 1}`}><Trash2 /></button>
+                    </div>
+                  </div>
+                ))}
+                {smallCards > 0 && <Banner tone="warn">{smallCards} of these images {smallCards > 1 ? "are" : "is"} small and may look blurry. Use at least 1080 × 1080.</Banner>}
+              </div>
+            ) : (
             <div
               className={`dropzone ${dragging ? "on" : ""}`}
               onDragOver={(e) => {
@@ -389,6 +565,7 @@ export function NewCampaign() {
               )}
               <input ref={fileRef} type="file" accept="image/jpeg,image/png" hidden onChange={(e) => readImage(e.target.files?.[0])} />
             </div>
+            )}
             {smallImage && <Banner tone="warn">This image is small ({image?.width} × {image?.height}). It may look blurry. Use at least 1080 × 1080.</Banner>}
 
             <div className="ai-copy">
@@ -424,7 +601,7 @@ export function NewCampaign() {
               <textarea className="textarea" rows={4} value={primaryText} onChange={(e) => setPrimaryText(e.target.value)} placeholder="What you're offering, who it's for, and what to do next." />
             </Field>
             <div className="grid-2">
-              <Field label="Headline" hint={`${headline.length}/40 recommended`}><input className="input" value={headline} onChange={(e) => setHeadline(e.target.value)} placeholder="e.g. Free roof inspection" /></Field>
+              <Field label={format === "carousel" ? "Headline (used on any card without its own)" : "Headline"} hint={`${headline.length}/40 recommended`}><input className="input" value={headline} onChange={(e) => setHeadline(e.target.value)} placeholder="e.g. Free roof inspection" /></Field>
               <Field label="Description (optional)"><input className="input" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Takes 30 seconds" /></Field>
             </div>
             <Field label="Button">
@@ -493,7 +670,7 @@ export function NewCampaign() {
         </div>
 
         <div className="stack builder-side">
-          <AdPreview page={page?.name ?? ""} text={primaryText} headline={headline} description={description} cta={cta} image={image?.dataUrl ?? ""} />
+          <AdPreview page={page?.name ?? ""} text={primaryText} headline={headline} description={description} cta={cta} image={image?.dataUrl ?? ""} cards={format === "carousel" ? cards : undefined} />
           <Card title="Ready to create?">
             {missing.length ? (
               <ul className="checklist">

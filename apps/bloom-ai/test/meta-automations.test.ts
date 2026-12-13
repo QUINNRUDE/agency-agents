@@ -164,6 +164,47 @@ try {
     assert.ok(metaCalls.some((c) => c.method === "DELETE" && c.path === "/v23.0/C1"));
   });
 
+  await test("a carousel uploads every card's image and builds one card per image, in order", async () => {
+    const before = posted("act_123/adimages").length;
+    const img = (n: number) => ({ base64: `data:image/jpeg;base64,${"B".repeat(1000 + n)}`, filename: `card${n}.jpg` });
+    const r = await j("POST", "/api/meta/campaigns", {
+      ...draft,
+      image: undefined,
+      form: { id: "FORM1" },
+      cards: [
+        { image: img(1), headline: "Hail damage?", description: "Free check" },
+        { image: img(2), headline: "", description: "" },
+        { image: { hash: "HASH_KEPT" }, headline: "Book today", description: "" },
+      ],
+    });
+    assert.equal(r.status, "PAUSED");
+    const uploads = posted("act_123/adimages").slice(before);
+    assert.deepEqual(uploads.map((u) => u.params.bytes.length), [1001, 1002], "an image already on Meta isn't uploaded again");
+    const link = JSON.parse(posted("act_123/adcreatives").at(-1)?.params.object_story_spec ?? "{}").link_data;
+    assert.equal(link.image_hash, undefined);
+    assert.equal(link.message, draft.primaryText);
+    assert.equal(link.multi_share_optimized, false);
+    assert.deepEqual(
+      link.child_attachments.map((c: { image_hash: string; name: string; description?: string }) => [c.image_hash, c.name, c.description]),
+      [
+        ["HASH1", "Hail damage?", "Free check"],
+        ["HASH1", draft.headline, draft.description || undefined],
+        ["HASH_KEPT", "Book today", draft.description || undefined],
+      ],
+    );
+    assert.ok(link.child_attachments.every((c: { call_to_action: { value: { lead_gen_form_id: string } } }) => c.call_to_action.value.lead_gen_form_id === "FORM1"));
+  });
+
+  await test("a carousel needs 2 to 10 images", async () => {
+    const one = await j("POST", "/api/meta/campaigns", { ...draft, image: undefined, cards: [{ image: { hash: "H" } }] }, false);
+    assert.equal(one._status, 400);
+    assert.match(one.error, /at least 2 images/);
+    const eleven = await j("POST", "/api/meta/campaigns", { ...draft, image: undefined, cards: Array.from({ length: 11 }, () => ({ image: { hash: "H" } })) }, false);
+    assert.match(eleven.error, /at most 10 images/);
+    const blank = await j("POST", "/api/meta/campaigns", { ...draft, image: undefined, cards: [{ image: { hash: "H" } }, { headline: "x" }] }, false);
+    assert.match(blank.error, /carousel card 2/);
+  });
+
   await test("a campaign with missing pieces is refused with what to fix", async () => {
     const r = await j("POST", "/api/meta/campaigns", { ...draft, headline: "", dailyBudget: 0, form: { create: { privacyUrl: "" } } }, false);
     assert.equal(r._status, 400);

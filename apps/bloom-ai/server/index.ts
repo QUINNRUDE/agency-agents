@@ -35,7 +35,8 @@ app.use("/api", (_req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
   next();
 });
-app.use("/api/meta/campaigns", express.json({ limit: "15mb" }));
+// Up to 10 carousel images; the builder shrinks big photos before sending.
+app.use("/api/meta/campaigns", express.json({ limit: "60mb" }));
 
 // Any successful change to CRM data asks the automation engine to look for new triggers right away.
 app.use((req, res, next) => {
