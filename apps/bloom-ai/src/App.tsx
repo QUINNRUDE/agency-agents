@@ -218,7 +218,7 @@ function Shell() {
             {g.items.map(({ to, label, icon: Icon, ...rest }) => (
               <NavLink key={to} to={to} end={"end" in rest ? rest.end : false} className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
                 <Icon /> {label}
-                {to === "/tasks" && overdue > 0 && <span className="count" style={{ color: "#ef9a91" }} title={`${overdue} overdue`}>{overdue}</span>}
+                {to === "/tasks" && overdue > 0 && <span className="count" style={{ color: "var(--bad)" }} title={`${overdue} overdue`}>{overdue}</span>}
                 {to === "/automations" && autoLive && <span className="count" title="Automations running"><span className="pulse-ring" /></span>}
               </NavLink>
             ))}

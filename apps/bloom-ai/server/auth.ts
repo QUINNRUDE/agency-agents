@@ -157,7 +157,7 @@ function page(title: string, body: string) {
     background: #f7f9fa; color: #1f3038; }
   .card { width: min(380px, 100%); background: #fff; border: 1px solid #e1e7ea; border-radius: 12px; padding: 32px; }
   .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; font-weight: 600; font-size: 17px; letter-spacing: -0.02em; }
-  .mark { width: 32px; height: 32px; border-radius: 8px; background: #1f3038; color: #7fcad2; display: grid; place-items: center; }
+  .mark { width: 32px; height: 32px; border-radius: 8px; background: #e3f1f2; color: #0d7480; display: grid; place-items: center; }
   h1 { font-weight: 500; font-size: 24px; letter-spacing: -0.03em; margin: 0 0 16px; }
   label { display: block; font-size: 14px; font-weight: 500; color: #4f5f67; margin-bottom: 6px; }
   input { width: 100%; height: 44px; border-radius: 8px; border: 1px solid #cfd8dc; background: #fff; color: inherit; padding: 0 12px; font-size: 16px; outline: none; }

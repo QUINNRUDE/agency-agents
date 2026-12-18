@@ -45,7 +45,7 @@ export function Sparkline({ data, width = 96, height = 30 }: { data: number[]; w
   );
 }
 
-/** Progress ring for goals. Renders on the dark overview band, so it uses light strokes. */
+/** Progress ring for goals. Uses the theme accent on a sunk track. */
 export function Ring({ value, max, size = 118, label }: { value: number; max: number; size?: number; label: string }) {
   const r = size / 2 - 9;
   const c = 2 * Math.PI * r;
@@ -53,13 +53,13 @@ export function Ring({ value, max, size = 118, label }: { value: number; max: nu
   return (
     <div className="ring-wrap" style={{ width: size, height: size }} role="img" aria-label={`${label}: ${value} of ${max}`}>
       <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }}>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="9" />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-sunk)" strokeWidth="9" />
         <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
           fill="none"
-          stroke="#7fcad2"
+          stroke="var(--accent)"
           strokeWidth="9"
           strokeLinecap="round"
           strokeDasharray={c}
