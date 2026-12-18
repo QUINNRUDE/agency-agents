@@ -152,22 +152,23 @@ function page(title: string, body: string) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bloom AI — ${title}</title>
 <style>
-  :root { color-scheme: light dark; --g: linear-gradient(135deg,#ff8a4c,#f43f74 52%,#c026d3); }
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-    background: radial-gradient(120% 80% at 0% 0%, rgba(244,63,116,.35), transparent 55%), radial-gradient(90% 60% at 100% 100%, rgba(192,38,211,.25), transparent 60%), #1a0f1f; color: #f3ecf5; }
-  .card { width: min(380px, 100%); background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 18px; padding: 28px; backdrop-filter: blur(10px); }
-  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; font: 600 22px Georgia, serif; }
-  .pill { font: 700 10px ui-sans-serif, system-ui; padding: 2px 7px; border-radius: 999px; background: var(--g); color: #fff; letter-spacing: .06em; }
-  h1 { font: 600 20px Georgia, serif; margin: 0 0 14px; }
-  label { display: block; font-size: 13px; color: #c9bccd; margin-bottom: 6px; }
-  input { width: 100%; height: 44px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.25); color: inherit; padding: 0 12px; font-size: 15px; outline: none; }
-  input:focus { border-color: #f43f74; box-shadow: 0 0 0 3px rgba(244,63,116,.25); }
-  button { margin-top: 14px; width: 100%; height: 44px; border: 0; border-radius: 10px; background: var(--g); color: #fff; font-weight: 600; font-size: 15px; cursor: pointer; }
-  #err { color: #ff93b4; min-height: 20px; margin: 10px 0 0; font-size: 13px; }
-  code { background: rgba(0,0,0,.3); padding: 1px 5px; border-radius: 4px; }
-  p { color: #d9cedc; }
+    background: #f7f9fa; color: #1f3038; }
+  .card { width: min(380px, 100%); background: #fff; border: 1px solid #e1e7ea; border-radius: 12px; padding: 32px; }
+  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; font-weight: 600; font-size: 17px; letter-spacing: -0.02em; }
+  .mark { width: 32px; height: 32px; border-radius: 8px; background: #1f3038; color: #7fcad2; display: grid; place-items: center; }
+  h1 { font-weight: 500; font-size: 24px; letter-spacing: -0.03em; margin: 0 0 16px; }
+  label { display: block; font-size: 14px; font-weight: 500; color: #4f5f67; margin-bottom: 6px; }
+  input { width: 100%; height: 44px; border-radius: 8px; border: 1px solid #cfd8dc; background: #fff; color: inherit; padding: 0 12px; font-size: 16px; outline: none; }
+  input:focus { border-color: #0d7480; box-shadow: 0 0 0 3px #e3f1f2; }
+  button { margin-top: 16px; width: 100%; height: 44px; border: 0; border-radius: 8px; background: #0d7480; color: #fff; font-weight: 500; font-size: 15px; cursor: pointer; }
+  button:hover { background: #0a5f69; }
+  button:active { transform: translateY(1px); }
+  #err { color: #b53a2f; min-height: 20px; margin: 10px 0 0; font-size: 14px; }
+  code { background: #eef2f4; padding: 1px 5px; border-radius: 4px; }
+  p { color: #4f5f67; }
 </style></head><body><main class="card">
-<div class="brand"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">${[0, 72, 144, 216, 288].map((r) => `<ellipse cx="16" cy="9" rx="5.2" ry="8" fill="#f43f74" opacity=".9" transform="rotate(${r} 16 16)"/>`).join("")}<circle cx="16" cy="16" r="3.6" fill="#fff"/></svg>Bloom <span class="pill">AI</span></div>
+<div class="brand"><span class="mark"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true">${[0, 72, 144, 216, 288].map((r) => `<ellipse cx="16" cy="9.5" rx="4.6" ry="7.2" fill="currentColor" transform="rotate(${r} 16 16)"/>`).join("")}</svg></span>Bloom AI</div>
 <h1>${title}</h1>${body}</main></body></html>`;
 }

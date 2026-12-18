@@ -4,7 +4,7 @@ import { PREVIEW } from "./preview/shim.ts";
 import { Bot, Building2, CheckSquare, Columns3, Inbox as InboxIcon, Send, LayoutDashboard, Megaphone, Moon, Phone, Search, Settings as SettingsIcon, Sun, Telescope, Users, Workflow } from "lucide-react";
 import { api, TASKS_CHANGED, type Contact, type Playbook, type Status } from "./lib/api.ts";
 import { ToastProvider } from "./components/ui.tsx";
-import { ACCENTS, Logo, Swatch, useAccent } from "./components/brand.tsx";
+import { Logo } from "./components/brand.tsx";
 import { Inbox } from "./pages/Inbox.tsx";
 import { Automations } from "./pages/Automations.tsx";
 import { Ads } from "./pages/Ads.tsx";
@@ -190,7 +190,6 @@ function Shell() {
   const title = TITLES[seg] ?? "Bloom AI";
   const mode = status?.crm.mode;
   const connected = status?.ok && mode === "ghl";
-  const [accent, setAccent] = useAccent();
   const [autoLive, setAutoLive] = useState(false);
   useEffect(() => {
     api
@@ -204,7 +203,7 @@ function Shell() {
       <aside className="side">
         <Link to="/" className="brand" style={{ textDecoration: "none" }}>
           <span className="brand-mark">
-            <Logo size={24} />
+            <Logo size={20} />
           </span>
           <span>
             <div className="brand-name">
@@ -219,7 +218,7 @@ function Shell() {
             {g.items.map(({ to, label, icon: Icon, ...rest }) => (
               <NavLink key={to} to={to} end={"end" in rest ? rest.end : false} className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
                 <Icon /> {label}
-                {to === "/tasks" && overdue > 0 && <span className="count" style={{ color: "#ff8fb1" }} title={`${overdue} overdue`}>{overdue}</span>}
+                {to === "/tasks" && overdue > 0 && <span className="count" style={{ color: "#ef9a91" }} title={`${overdue} overdue`}>{overdue}</span>}
                 {to === "/automations" && autoLive && <span className="count" title="Automations running"><span className="pulse-ring" /></span>}
               </NavLink>
             ))}
@@ -230,11 +229,6 @@ function Shell() {
           <SettingsIcon /> Settings
         </NavLink>
         <div className="side-foot">
-          <div className="row" style={{ gap: 6, marginBottom: 4 }} aria-label="Theme colour">
-            {ACCENTS.map((a) => (
-              <Swatch key={a.id} id={a.id} on={accent === a.id} onClick={() => setAccent(a.id)} />
-            ))}
-          </div>
           <Link to="/settings#ghl" className="conn" style={{ textDecoration: "none" }}>
             <span className={`dot ${connected ? "on" : status && !status.ok ? "off" : "demo"}`} />
             <span>

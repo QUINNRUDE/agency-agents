@@ -6,7 +6,6 @@ import { relTime } from "../lib/format.ts";
 import { useApp } from "../App.tsx";
 import { Card, Field, LoadingRows, useAsync, useToast } from "../components/ui.tsx";
 import { ConfirmModal } from "../components/crm.tsx";
-import { ACCENTS, Swatch, useAccent } from "../components/brand.tsx";
 
 interface SettingsData {
   ghlApiKey: string;
@@ -182,7 +181,6 @@ export function Settings() {
   const [form, setForm] = useState<SettingsData | null>(null);
   const [tests, setTests] = useState<Record<string, TestResult>>({});
   const [metaAssets, setMetaAssets] = useState<{ adAccounts: MetaAccount[]; pages: { id: string; name: string }[] } | null>(null);
-  const [accent, setAccent] = useAccent();
   const [testing, setTesting] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -440,13 +438,7 @@ export function Settings() {
           <div id="appearance" />
           <Card title="Appearance & goals">
             <div className="stack">
-              <div>
-                <div className="small" style={{ fontWeight: 600, marginBottom: 8 }}>Theme colour</div>
-                <div className="swatches" style={{ gap: 16 }}>
-                  {ACCENTS.map((a) => <Swatch key={a.id} id={a.id} on={accent === a.id} onClick={() => setAccent(a.id)} size="big" />)}
-                </div>
-                <div className="faint small" style={{ marginTop: 6 }}>Saved in this browser. Light / dark follows your system — or use the moon button in the top bar.</div>
-              </div>
+              <div className="faint small">Light or dark follows your system. Switch it with the moon button in the top bar.</div>
               <Field label="Daily call goal" hint="Shown as the ring on the overview.">
                 <input className="input" type="number" min={1} max={500} style={{ maxWidth: 140 }} value={form.callGoal} onChange={set("callGoal")} />
               </Field>

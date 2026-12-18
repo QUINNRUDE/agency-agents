@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowDownRight, ArrowUpRight, CalendarClock, CheckSquare, CircleDollarSign, Flame, Inbox as InboxIcon, Megaphone, Phone, PhoneCall, Plus, Snowflake, Target, Telescope, Trophy, UserPlus } from "lucide-react";
-import { Petals, Ring, Sparkline } from "../components/brand.tsx";
+import { Ring, Sparkline } from "../components/brand.tsx";
 import { useState } from "react";
 import { api, type Dashboard } from "../lib/api.ts";
 import { money, moneyShort, outcomeLabel, outcomeTone, pct, relTime, shortDate, timeOfDay } from "../lib/format.ts";
@@ -42,7 +42,6 @@ export function Overview() {
   return (
     <div className="page">
       <section className="hero">
-        <Petals className="petals" />
         <div style={{ position: "relative" }}>
           <h2>
             {greeting()}

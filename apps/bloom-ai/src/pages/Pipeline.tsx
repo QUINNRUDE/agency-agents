@@ -6,7 +6,6 @@ import { money, relTime } from "../lib/format.ts";
 import { AiPanel } from "../components/AiPanel.tsx";
 import { Card, Empty, ErrorState, LoadingRows, Modal, useAsync, useToast } from "../components/ui.tsx";
 import { DealModal } from "../components/crm.tsx";
-import { celebrate } from "../components/brand.tsx";
 
 export function PipelinePage() {
   const nav = useNavigate();
@@ -39,7 +38,6 @@ export function PipelinePage() {
       await api.put(`/api/opportunities/${oppId}`, { stageId });
       const stageName = pipeline?.stages.find((s) => s.id === stageId)?.name ?? "";
       toast(`${o.name} → ${stageName}`);
-      if (/won|closed|signed/i.test(stageName)) celebrate();
     } catch (e) {
       opps.setData(prev);
       toast(e instanceof Error ? e.message : "Move failed", "bad");

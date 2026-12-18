@@ -1,89 +1,13 @@
-import { useEffect, useId, useState } from "react";
+import { useId } from "react";
 import { AtSign, Mail, MessageCircle, MessageSquare, Phone } from "lucide-react";
 
-export const ACCENTS = [
-  { id: "rose", label: "Rose", colors: ["#ff8a4c", "#f43f74", "#c026d3"] },
-  { id: "violet", label: "Violet", colors: ["#60a5fa", "#8b5cf6", "#ec4899"] },
-  { id: "ocean", label: "Ocean", colors: ["#2dd4bf", "#0ea5e9", "#6366f1"] },
-  { id: "sunset", label: "Sunset", colors: ["#fbbf24", "#f97316", "#e11d48"] },
-  { id: "forest", label: "Forest", colors: ["#a3e635", "#10b981", "#0d9488"] },
-] as const;
-export type AccentId = (typeof ACCENTS)[number]["id"];
-
-const KEY = "bloom-accent";
-function readAccent(): AccentId {
-  try {
-    const v = localStorage.getItem(KEY);
-    return ACCENTS.some((a) => a.id === v) ? (v as AccentId) : "rose";
-  } catch {
-    return "rose";
-  }
-}
-
-/** The colour theme lives on <html data-accent>; every component reads it through CSS variables. */
-export function applyAccent(id: AccentId) {
-  document.documentElement.dataset.accent = id;
-  try {
-    localStorage.setItem(KEY, id);
-  } catch {
-    /* storage unavailable: theme still applies for this visit */
-  }
-  window.dispatchEvent(new Event("bloom:accent"));
-}
-
-export function useAccent(): [AccentId, (id: AccentId) => void] {
-  const [accent, setAccent] = useState<AccentId>(readAccent);
-  useEffect(() => {
-    const on = () => setAccent(readAccent());
-    window.addEventListener("bloom:accent", on);
-    return () => window.removeEventListener("bloom:accent", on);
-  }, []);
-  return [accent, applyAccent];
-}
-
-applyAccentOnLoad();
-function applyAccentOnLoad() {
-  if (typeof document !== "undefined") document.documentElement.dataset.accent = readAccent();
-}
-
-export function Swatch({ id, on, onClick, size }: { id: AccentId; on: boolean; onClick: () => void; size?: "big" }) {
-  const a = ACCENTS.find((x) => x.id === id)!;
-  const btn = (
-    <span
-      className={`swatch ${on ? "on" : ""}`}
-      style={{ background: `linear-gradient(135deg, ${a.colors[0]}, ${a.colors[1]} 55%, ${a.colors[2]})`, display: "inline-block" }}
-    />
-  );
-  if (size === "big")
-    return (
-      <button className="swatch-big" onClick={onClick} aria-pressed={on}>
-        {btn}
-        {a.label}
-      </button>
-    );
-  return (
-    <button onClick={onClick} aria-label={`${a.label} theme`} aria-pressed={on} title={a.label} style={{ all: "unset", cursor: "pointer", display: "inline-flex" }}>
-      {btn}
-    </button>
-  );
-}
-
-/** Five-petal bloom mark, filled with the current theme gradient. */
+/** Five-petal bloom mark, drawn in currentColor so it sits on any ground. */
 export function Logo({ size = 22 }: { size?: number }) {
-  const id = useId().replace(/:/g, "");
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <defs>
-        <linearGradient id={`g${id}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" style={{ stopColor: "var(--g1)" }} />
-          <stop offset="0.55" style={{ stopColor: "var(--g2)" }} />
-          <stop offset="1" style={{ stopColor: "var(--g3)" }} />
-        </linearGradient>
-      </defs>
       {[0, 72, 144, 216, 288].map((r) => (
-        <ellipse key={r} cx="16" cy="9" rx="5.2" ry="8" fill={`url(#g${id})`} opacity="0.92" transform={`rotate(${r} 16 16)`} />
+        <ellipse key={r} cx="16" cy="9.5" rx="4.6" ry="7.2" fill="currentColor" transform={`rotate(${r} 16 16)`} />
       ))}
-      <circle cx="16" cy="16" r="3.6" fill="#fff" />
     </svg>
   );
 }
@@ -121,7 +45,7 @@ export function Sparkline({ data, width = 96, height = 30 }: { data: number[]; w
   );
 }
 
-/** Progress ring for goals. Renders on the hero gradient, so it uses white. */
+/** Progress ring for goals. Renders on the dark overview band, so it uses light strokes. */
 export function Ring({ value, max, size = 118, label }: { value: number; max: number; size?: number; label: string }) {
   const r = size / 2 - 9;
   const c = 2 * Math.PI * r;
@@ -129,13 +53,13 @@ export function Ring({ value, max, size = 118, label }: { value: number; max: nu
   return (
     <div className="ring-wrap" style={{ width: size, height: size }} role="img" aria-label={`${label}: ${value} of ${max}`}>
       <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }}>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="9" />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="9" />
         <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
           fill="none"
-          stroke="#fff"
+          stroke="#7fcad2"
           strokeWidth="9"
           strokeLinecap="round"
           strokeDasharray={c}
@@ -152,27 +76,6 @@ export function Ring({ value, max, size = 118, label }: { value: number; max: nu
       </div>
     </div>
   );
-}
-
-/** A short confetti burst in the theme colours — for wins. */
-export function celebrate() {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const styles = getComputedStyle(document.documentElement);
-  const colors = ["--g1", "--g2", "--g3"].map((v) => styles.getPropertyValue(v).trim()).concat(["#ffffff", "#fcd34d"]);
-  const wrap = document.createElement("div");
-  wrap.className = "confetti";
-  for (let i = 0; i < 90; i++) {
-    const p = document.createElement("i");
-    p.style.left = `${Math.random() * 100}vw`;
-    p.style.background = colors[i % colors.length];
-    p.style.setProperty("--dx", `${(Math.random() - 0.5) * 240}px`);
-    p.style.setProperty("--rot", `${Math.random() * 900 - 450}deg`);
-    p.style.animationDelay = `${Math.random() * 0.35}s`;
-    p.style.width = `${6 + Math.random() * 6}px`;
-    wrap.appendChild(p);
-  }
-  document.body.appendChild(wrap);
-  setTimeout(() => wrap.remove(), 2400);
 }
 
 export const CHANNEL_NAMES: Record<string, string> = { SMS: "SMS", Email: "Email", FB: "Messenger", IG: "Instagram", WhatsApp: "WhatsApp", Call: "Call", "Live chat": "Live chat" };

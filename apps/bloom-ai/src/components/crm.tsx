@@ -3,7 +3,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Trash2 } from "lucide-react";
 import { api, type Contact, type Meta, type Opportunity, type Pipeline, type Task, type User } from "../lib/api.ts";
 import { Field, Modal, useAsync, useToast } from "./ui.tsx";
-import { celebrate } from "./brand.tsx";
 
 let metaCache: Promise<Meta> | null = null;
 /** Owners + custom field definitions, fetched once per page load. */
@@ -191,7 +190,6 @@ export function DealModal({
       const o = deal ? await api.put<Opportunity>(`/api/opportunities/${deal.id}`, payload) : await api.post<Opportunity>("/api/opportunities", { ...payload, contactId: who?.id });
       toast(deal ? "Deal updated" : "Deal created");
       const wonStage = /won|closed|signed/i.test(pipelines.find((p) => p.id === pid)?.stages.find((x) => x.id === sid)?.name ?? "");
-      if ((status === "won" && deal?.status !== "won") || (wonStage && deal?.stageId !== sid)) celebrate();
       onSaved({ ...o, ...payload, stageId: sid });
       onClose();
     } catch (e) {
