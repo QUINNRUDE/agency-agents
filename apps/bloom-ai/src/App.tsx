@@ -246,7 +246,7 @@ function Shell() {
           {status?.authEnabled && (
             <button
               className="conn"
-              style={{ all: "unset", cursor: "pointer", fontSize: 12.5, color: "var(--side-text-2)" }}
+              style={{ all: "unset", cursor: "pointer", fontSize: 13, color: "var(--side-text-2)" }}
               onClick={() => void api.post("/api/logout").then(() => (window.location.href = "/login"))}
             >
               Log out

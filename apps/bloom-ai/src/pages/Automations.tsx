@@ -113,7 +113,7 @@ interface LogRow {
 }
 
 const TRIGGERS: { type: TriggerType; label: string; icon: typeof Zap; hint: string }[] = [
-  { type: "new_contact", label: "New contact added", icon: UserPlus, hint: "Any new contact in GoHighLevel — forms, imports, ads, manual." },
+  { type: "new_contact", label: "New contact added", icon: UserPlus, hint: "Any new contact in GoHighLevel: forms, imports, ads or added by hand." },
   { type: "meta_lead", label: "Meta lead form submitted", icon: Megaphone, hint: "A Facebook / Instagram Lead Ad submission synced into the CRM." },
   { type: "inbound_message", label: "Message received", icon: MessageSquare, hint: "Someone texts, emails or DMs you." },
   { type: "tag_added", label: "Tag added", icon: Tag, hint: "A tag is added to a contact (also by your GHL workflows)." },
@@ -128,8 +128,8 @@ const RECIPE_TINT: Record<string, string> = { zap: "rose", megaphone: "sky", ins
 
 const AGENTS = [
   { slug: "sales-outreach", label: "Sales Outreach (default)" },
-  { slug: "sales-discovery-coach", label: "Discovery Coach — qualifies" },
-  { slug: "support-support-responder", label: "Support Responder — existing clients" },
+  { slug: "sales-discovery-coach", label: "Discovery Coach: qualifies the lead" },
+  { slug: "support-support-responder", label: "Support Responder: existing clients" },
   { slug: "customer-success-manager", label: "Customer Success Manager" },
 ];
 
@@ -215,7 +215,7 @@ export function Automations() {
       const a = await api.post<Automation>("/api/automations", { recipeId: r.recipeId });
       void state.reload();
       setEditing(a);
-      toast(`Added “${a.name}” — review it, then switch it on`);
+      toast(`Added “${a.name}”. Review it, then switch it on.`);
     } catch (e) {
       toast(e instanceof Error ? e.message : "Could not add", "bad");
     }
@@ -236,13 +236,13 @@ export function Automations() {
       <div className="page-head">
         <div>
           <h2>Automations</h2>
-          <p>Texts, emails and Instagram / Messenger / WhatsApp DMs that send themselves — from templates or written by AI — with opt-outs, quiet hours and limits built in.</p>
+          <p>Texts, emails and DMs that send themselves, from your templates or written by AI. Opt-outs, quiet hours and daily limits are built in.</p>
         </div>
         <div className="actions">
           {s && (
             <span className={`status-pill ${!s.settings.enabled ? "off" : s.settings.dryRun ? "test" : !live ? "off" : ""}`}>
               {s.settings.enabled && !s.settings.dryRun && live && <span className="pulse-ring" />}
-              {!s.settings.enabled ? "All automations paused" : s.settings.dryRun ? "Test mode — nothing sends" : live ? "Live" : "No automations on"}
+              {!s.settings.enabled ? "All automations paused" : s.settings.dryRun ? "Test mode: nothing sends" : live ? "Live" : "No automations on"}
             </span>
           )}
           <button
@@ -258,14 +258,10 @@ export function Automations() {
         </div>
       </div>
 
-      {profileMissing && (
-        <Banner tone="warn">
-          Messages use your name, business and booking link. <Link to="/settings#profile">Fill in your business profile</Link> so automated texts sound like you.
-        </Banner>
-      )}
-      {appStatus?.crm.mode === "demo" && (
+      {(profileMissing || appStatus?.crm.mode === "demo") && (
         <Banner tone="info">
-          GoHighLevel isn't connected, so automations run but messages are saved here instead of being sent.{appStatus.demoData !== false && <> Use <b>Inbox → Simulate incoming</b> to test the DM and text responders.</>} <Link to="/settings#ghl">Connect GoHighLevel</Link> to go live.
+          {appStatus?.crm.mode === "demo" && <>Messages are saved here, not sent, until GoHighLevel is connected.{appStatus.demoData !== false && <> Test the responders with <b>Inbox → Simulate incoming</b>.</>} </>}
+          {profileMissing && <><Link to="/settings#profile">Fill in your business profile</Link> so automated texts use your name and booking link.</>}
         </Banner>
       )}
       {s?.status.lastError && <Banner tone="bad">The automation engine couldn't read the CRM: {s.status.lastError}</Banner>}
@@ -346,14 +342,14 @@ export function Automations() {
             </div>
           ) : (
             <Card>
-              <Empty icon={<Workflow />} title="No automations yet">Start from a recipe below — each one takes about a minute to review and switch on.</Empty>
+              <Empty icon={<Workflow />} title="No automations yet">Start from a recipe below. Each takes about a minute to review and switch on.</Empty>
             </Card>
           )}
 
           <div>
             <div className="row" style={{ margin: "8px 0 10px" }}>
               <h3 className="display" style={{ margin: 0, fontSize: 19 }}>Recipes</h3>
-              <span className="faint small">Proven sequences — add one, tweak the words, switch it on.</span>
+              <span className="faint small">Ready-made sequences for new leads, replies and follow-ups.</span>
             </div>
             <div className="agents-grid">
               {s?.recipes.map((r) => {
@@ -470,7 +466,7 @@ function EngineSettingsPanel({ settings, onSave }: { settings: EngineSettings; o
           <div className="row">
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 600 }}>Test mode</div>
-              <div className="small muted">Everything runs and is logged — including AI-written messages — but nothing is sent or changed in the CRM.</div>
+              <div className="small muted">Everything runs and is logged, AI-written messages too, but nothing is sent or changed in the CRM.</div>
             </div>
             <Toggle on={f.dryRun} onChange={(v) => onSave({ dryRun: v })} label="Test mode" />
           </div>
@@ -716,7 +712,7 @@ function Builder({ automation, pipelines, claude, onClose, onSaved }: { automati
                         <button className={`btn sm ${s.mode === "ai" ? "on" : ""}`} onClick={() => setStep(i, { mode: "ai" })}><Sparkles /> AI writes it</button>
                       </div>
                     </div>
-                    {(s.channel === "IG" || s.channel === "FB") && <div className="faint small">Meta only allows this within 24 hours of the person's last DM — outside that window the step is skipped and logged.</div>}
+                    {(s.channel === "IG" || s.channel === "FB") && <div className="faint small">Meta only allows this within 24 hours of the person's last DM. Outside that window the step is skipped and logged.</div>}
                     {s.mode === "ai" && (
                       <>
                         {!claude && <Banner tone="warn"><Link to="/settings#claude">Connect Claude</Link> for AI-written messages. Until then the fallback text below is sent.</Banner>}

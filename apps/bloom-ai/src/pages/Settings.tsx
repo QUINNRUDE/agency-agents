@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { CheckCircle2, Lock, RotateCcw, Trash2, XCircle } from "lucide-react";
+import { BrandLogo } from "../components/brand.tsx";
 import { api, type Pipeline } from "../lib/api.ts";
 import { relTime } from "../lib/format.ts";
 import { useApp } from "../App.tsx";
@@ -29,10 +30,10 @@ interface SettingsData {
 }
 
 const MODELS = [
-  { id: "claude-opus-5-5", label: "Claude Opus 5.5 — best quality (default)" },
-  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5 — faster, lower cost" },
-  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 — fastest, cheapest" },
-  { id: "claude-fable-5-2", label: "Claude Fable 5.2 — most capable, premium" },
+  { id: "claude-opus-5-5", label: "Claude Opus 5.5: best quality (default)" },
+  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5: faster, lower cost" },
+  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5: fastest, cheapest" },
+  { id: "claude-fable-5-2", label: "Claude Fable 5.2: most capable, premium" },
 ];
 
 const PROFILE_FIELDS: [string, string, string][] = [
@@ -266,7 +267,7 @@ export function Settings() {
           <a href="#meta">Meta Ads</a>
           <a href="#leads">Lead finder</a>
           <a href="#places">Google Places</a>
-          <a href="#appearance">Appearance</a>
+          <a href="#appearance">Daily goal</a>
           <a href="#profile">Business profile</a>
           {!demoOn && <a href="#demo">Demo data</a>}
         </nav>
@@ -308,7 +309,7 @@ export function Settings() {
           </Card>
 
           <div id="meta" />
-          <Card title="Meta Ads (Facebook & Instagram)" right={<span className={`badge ${form.has.meta ? "good" : ""}`}>{form.has.meta ? "Connected" : demoOn ? "Sample data" : "Not connected"}</span>}>
+          <Card title={<span className="row" style={{ gap: 8 }}><BrandLogo name="meta" size={18} />Meta Ads <BrandLogo name="facebook" size={16} /><BrandLogo name="instagram" size={16} /></span>} right={<span className={`badge ${form.has.meta ? "good" : ""}`}>{form.has.meta ? "Connected" : demoOn ? "Sample data" : "Not connected"}</span>}>
             <div className="stack">
               <ol className="steps">
                 <li>In <b>Meta Business Settings → Users → System users</b>, add a system user (Admin) and assign it your ad account and Facebook Page.</li>
@@ -436,7 +437,7 @@ export function Settings() {
           </Card>
 
           <div id="appearance" />
-          <Card title="Appearance & goals">
+          <Card title="Daily goal">
             <div className="stack">
               <div className="faint small">Light or dark follows your system. Switch it with the moon button in the top bar.</div>
               <Field label="Daily call goal" hint="Shown as the ring on the overview.">

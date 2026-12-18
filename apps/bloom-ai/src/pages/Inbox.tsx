@@ -127,7 +127,7 @@ export function Inbox() {
     setDrafting(true);
     try {
       const r = await api.post<{ text: string; handoff: boolean }>("/api/ai/draft", { contactId: t.contact.id, channel });
-      if (r.handoff) toast("This one needs a human touch — the AI suggests you reply personally.", "bad");
+      if (r.handoff) toast("This one needs a personal reply. The AI handed it to you.", "bad");
       else setText(r.text);
     } catch (e) {
       toast(e instanceof Error ? e.message : "Draft failed", "bad");
@@ -140,7 +140,7 @@ export function Inbox() {
     if (!t) return;
     try {
       await api.post("/api/inbox/simulate", { contactId: t.contact.id, channel: sim.channel, body: sim.body });
-      toast("Simulated message received — automations will pick it up in a few seconds");
+      toast("Test message received. Automations pick it up in a few seconds.");
       setSim({ ...sim, open: false });
       void thread.reload();
       void list.reload();
@@ -174,7 +174,7 @@ export function Inbox() {
             </div>
             <div className="chips">
               {FILTERS.map((f) => (
-                <button key={f.id} className={`chip ${filter === f.id ? "on" : ""}`} onClick={() => setFilter(f.id)} style={{ padding: "3px 9px", fontSize: 12 }}>{f.label}</button>
+                <button key={f.id} className={`chip ${filter === f.id ? "on" : ""}`} onClick={() => setFilter(f.id)} style={{ padding: "3px 9px", fontSize: 13 }}>{f.label}</button>
               ))}
             </div>
           </div>
@@ -272,7 +272,7 @@ export function Inbox() {
                     );
                   })}
                 </div>
-                {blocked(channel) && <Banner tone="warn">{blocked(channel)}{(channel === "IG" || channel === "FB") && " — Meta only allows business messages within 24 hours of the person's last DM. Text or email them instead."}</Banner>}
+                {blocked(channel) && <Banner tone="warn">{blocked(channel)}{(channel === "IG" || channel === "FB") && ". Meta only allows business messages within 24 hours of the person's last DM. Text or email them instead."}</Banner>}
                 {channel === "Email" && <input className="input" placeholder="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} />}
                 <textarea
                   className="textarea"

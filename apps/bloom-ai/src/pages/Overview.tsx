@@ -59,20 +59,18 @@ export function Overview() {
           </div>
           <div className="row wrap" style={{ marginTop: 16 }}>
             <Link className="btn" to="/calls"><PhoneCall /> Start calling</Link>
-            <Link className="btn ghosty" to="/inbox"><InboxIcon /> Inbox</Link>
-            <button className="btn ghosty" onClick={() => setAdding(true)}><Plus /> New contact</button>
-            <Link className="btn ghosty" to="/prospecting"><Telescope /> Find clients</Link>
+            <button className="btn ghosty" onClick={() => setAdding(true)}><Plus /> Add a contact</button>
           </div>
         </div>
         <div style={{ position: "relative", display: "grid", justifyItems: "center", gap: 6 }}>
           <Ring value={data?.today.calls ?? 0} max={data?.today.callGoal ?? 20} label="calls today" />
-          <span style={{ fontSize: 12, opacity: 0.9 }}>{data && data.today.calls >= data.today.callGoal ? "Goal hit — nice work" : "Daily call goal"}</span>
+          <span style={{ fontSize: 13, opacity: 0.9 }}>{data && data.today.calls >= data.today.callGoal ? "Goal reached" : "Daily call goal"}</span>
         </div>
       </section>
 
       {status?.crm.mode === "demo" && status.demoData !== false && (
         <Banner tone="warn">
-          You're looking at a demo workspace. <Link to="/settings#ghl">Connect GoHighLevel</Link> to work with your real contacts, pipeline and calendar, or <Link to="/settings#demo">remove the demo data</Link> to start with a clean workspace.
+          This is sample data. Connect GoHighLevel in Settings to see your real contacts, or <Link to="/settings#demo">remove the sample data</Link> to start clean.
         </Banner>
       )}
       {status?.crm.mode === "demo" && status.demoData === false && (

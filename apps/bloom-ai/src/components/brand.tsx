@@ -1,5 +1,9 @@
-import { useId } from "react";
-import { AtSign, Mail, MessageCircle, MessageSquare, Phone } from "lucide-react";
+import { AtSign, Mail, MessageSquare, Phone } from "lucide-react";
+import facebookLogo from "../assets/logos/facebook.svg";
+import instagramLogo from "../assets/logos/instagram-icon.svg";
+import messengerLogo from "../assets/logos/messenger.svg";
+import whatsappLogo from "../assets/logos/whatsapp-icon.svg";
+import metaLogo from "../assets/logos/meta-icon.svg";
 
 /** Five-petal bloom mark, drawn in currentColor so it sits on any ground. */
 export function Logo({ size = 22 }: { size?: number }) {
@@ -23,7 +27,6 @@ export function Petals({ className }: { className?: string }) {
 }
 
 export function Sparkline({ data, width = 96, height = 30 }: { data: number[]; width?: number; height?: number }) {
-  const id = useId().replace(/:/g, "");
   if (data.length < 2) return null;
   const max = Math.max(...data, 1);
   const min = Math.min(...data, 0);
@@ -32,13 +35,7 @@ export function Sparkline({ data, width = 96, height = 30 }: { data: number[]; w
   const pts = data.map((v, i) => `${(i * step).toFixed(1)},${y(v).toFixed(1)}`);
   return (
     <svg className="spark" width={width} height={height} aria-hidden>
-      <defs>
-        <linearGradient id={`s${id}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" style={{ stopColor: "var(--accent)", stopOpacity: 0.28 }} />
-          <stop offset="1" style={{ stopColor: "var(--accent)", stopOpacity: 0 }} />
-        </linearGradient>
-      </defs>
-      <path d={`M0,${height} L${pts.join(" L")} L${width},${height} Z`} fill={`url(#s${id})`} />
+      <path d={`M0,${height} L${pts.join(" L")} L${width},${height} Z`} fill="var(--accent-soft)" />
       <polyline className="spark-line" points={pts.join(" ")} />
       <circle cx={(data.length - 1) * step} cy={y(data[data.length - 1])} r="2.6" fill="var(--accent)" />
     </svg>
@@ -80,30 +77,17 @@ export function Ring({ value, max, size = 118, label }: { value: number; max: nu
 
 export const CHANNEL_NAMES: Record<string, string> = { SMS: "SMS", Email: "Email", FB: "Messenger", IG: "Instagram", WhatsApp: "WhatsApp", Call: "Call", "Live chat": "Live chat" };
 
-/** Generic camera-square and chat-bolt glyphs for Instagram and Messenger (no brand artwork). */
-function IgGlyph({ size }: { size: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-      <rect x="3" y="3" width="18" height="18" rx="5" />
-      <circle cx="12" cy="12" r="4" />
-      <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-function FbGlyph({ size }: { size: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
-      <path d="M12 3C7 3 3 6.7 3 11.3c0 2.6 1.3 4.9 3.3 6.4V21l3-1.7c.9.3 1.8.4 2.7.4 5 0 9-3.7 9-8.4S17 3 12 3Z" />
-      <path d="m7.5 13.5 3-3 2.2 2 3.8-3.5-3 3.8-2.2-2Z" fill="currentColor" />
-    </svg>
-  );
+/** Real brand logos (gilbarbara/logos, CC0, via taste-skill icons). Each mark is its owner's trademark. */
+export const LOGOS = { facebook: facebookLogo, instagram: instagramLogo, messenger: messengerLogo, whatsapp: whatsappLogo, meta: metaLogo } as const;
+export function BrandLogo({ name, size = 16 }: { name: keyof typeof LOGOS; size?: number }) {
+  return <img className="brand-logo" src={LOGOS[name]} width={size} height={size} alt="" aria-hidden />;
 }
 
 export function ChannelIcon({ channel, size = 12 }: { channel: string; size?: number }) {
   const p = { size, "aria-hidden": true } as const;
-  if (channel === "IG") return <IgGlyph size={size} />;
-  if (channel === "FB") return <FbGlyph size={size} />;
-  if (channel === "WhatsApp") return <MessageCircle {...p} />;
+  if (channel === "IG") return <BrandLogo name="instagram" size={size} />;
+  if (channel === "FB") return <BrandLogo name="messenger" size={size} />;
+  if (channel === "WhatsApp") return <BrandLogo name="whatsapp" size={size} />;
   if (channel === "Email") return <Mail {...p} />;
   if (channel === "Call") return <Phone {...p} />;
   if (channel === "SMS") return <MessageSquare {...p} />;

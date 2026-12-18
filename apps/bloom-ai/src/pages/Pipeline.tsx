@@ -52,7 +52,7 @@ export function PipelinePage() {
       <div className="page-head">
         <div>
           <h2>Pipeline</h2>
-          <p>{visible.length} deals · {money(total)} open · drag a card to move it — changes sync to GoHighLevel</p>
+          <p>{visible.length} deals · {money(total)} open · drag a card to move it; changes sync to GoHighLevel</p>
         </div>
         <div className="actions">
           <button className="btn" onClick={() => setReview(true)}><Sparkles /> Pipeline review</button>

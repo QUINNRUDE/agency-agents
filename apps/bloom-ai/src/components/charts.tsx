@@ -33,8 +33,8 @@ export function ColumnChart({ data, height = 180, format = (v: number) => String
       <svg width={width} height={height} role="img" aria-label="Column chart">
         <defs>
           <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" style={{ stopColor: "var(--g2)" }} />
-            <stop offset="1" style={{ stopColor: "var(--g1)" }} />
+            <stop offset="0" style={{ stopColor: "var(--accent)" }} />
+            <stop offset="1" style={{ stopColor: "var(--accent)" }} />
           </linearGradient>
         </defs>
         <g className="grid">

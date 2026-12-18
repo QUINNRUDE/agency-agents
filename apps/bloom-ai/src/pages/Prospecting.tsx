@@ -531,7 +531,7 @@ function ProspectModal({ p, pipelines, onClose, onAudit, auditing, onUpdated }: 
         </div>
         <div>
           <div className="faint" style={{ marginBottom: 6 }}>Why it scored {p.score}</div>
-          <div className="chips">{p.signals.length ? p.signals.map((s) => <span key={s} className="tag">{s}</span>) : <span className="faint">No red flags — strong presence</span>}</div>
+          <div className="chips">{p.signals.length ? p.signals.map((s) => <span key={s} className="tag">{s}</span>) : <span className="faint">No red flags, strong presence</span>}</div>
         </div>
       </div>
 
@@ -547,7 +547,7 @@ function ProspectModal({ p, pipelines, onClose, onAudit, auditing, onUpdated }: 
             <div className="faint small">Checked {relTime(p.audit.checkedAt)}</div>
           </div>
         ) : p.website ? (
-          <div className="muted small">Checks HTTPS, speed, mobile setup, lead forms, booking and chat widgets, tracking pixels and staleness — the talking points for your first call.</div>
+          <div className="muted small">Checks HTTPS, speed, mobile setup, lead forms, booking and chat widgets, tracking pixels and staleness: the talking points for your first call.</div>
         ) : (
           <div className="small">No website at all. That's the opener: every search for “{p.category.toLowerCase()} near me” is going to a competitor.</div>
         )}

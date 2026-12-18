@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowDown, ArrowUp, Bookmark, Building2, Columns3, Copy, Download, Phone, Plus, Search, Send, Tag, Trash2, Upload, UserRound, Users, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bookmark, SlidersHorizontal, Building2, Columns3, Copy, Download, Phone, Plus, Search, Send, Tag, Trash2, Upload, UserRound, Users, X } from "lucide-react";
 import { api, type Contact, type Opportunity, type Pipeline, type SavedView, type User } from "../lib/api.ts";
 import { money, phoneDisplay, relTime, shortDate } from "../lib/format.ts";
 import { guessMapping, IMPORT_FIELDS, parseCsv, type ImportKey } from "../lib/csv.ts";
@@ -153,6 +153,7 @@ export function Clients() {
   const [f, setF] = useState<Filters>(EMPTY);
   const [viewId, setViewId] = useState("all");
   const [mode, setMode] = useState<"people" | "companies">("people");
+  const [showFilters, setShowFilters] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "added", dir: -1 });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [modal, setModal] = useState<null | "new" | "import" | "dupes" | "save" | "tag" | "untag" | "assign" | "pipeline" | "delete">(null);
@@ -240,6 +241,7 @@ export function Clients() {
     setF({ ...EMPTY, ...filters });
     setSelected(new Set());
   };
+  const activeFilters = [f.stage, f.owner === "*" ? "" : f.owner, f.source, f.tag, f.idle].filter(Boolean).length;
   const setFilter = (k: keyof Filters) => (v: string) => {
     setF({ ...f, [k]: v });
     setViewId("");
@@ -335,25 +337,9 @@ export function Clients() {
           <Search />
           <input className="input" placeholder="Search name, company, email, phone" value={f.q} onChange={(e) => setFilter("q")(e.target.value)} />
         </div>
-        <select className="select" style={{ width: 150 }} value={f.stage} onChange={(e) => setFilter("stage")(e.target.value)} aria-label="Stage">
-          <option value="">Any stage</option>
-          {allStages.map((s) => <option key={s}>{s}</option>)}
-        </select>
-        {users.length > 0 && <OwnerSelect users={users} value={f.owner} onChange={setFilter("owner")} allowAll style={{ width: 150 }} />}
-        <select className="select" style={{ width: 150 }} value={f.source} onChange={(e) => setFilter("source")(e.target.value)} aria-label="Source">
-          <option value="">Any source</option>
-          {allSources.map((s) => <option key={s}>{s}</option>)}
-        </select>
-        <select className="select" style={{ width: 140 }} value={f.tag} onChange={(e) => setFilter("tag")(e.target.value)} aria-label="Tag">
-          <option value="">Any tag</option>
-          {allTags.map((s) => <option key={s}>{s}</option>)}
-        </select>
-        <select className="select" style={{ width: 170 }} value={f.idle} onChange={(e) => setFilter("idle")(e.target.value)} aria-label="Activity">
-          <option value="">Any activity</option>
-          <option value="7">No activity in 7 days</option>
-          <option value="30">No activity in 30 days</option>
-          <option value="90">No activity in 90 days</option>
-        </select>
+        <button className={`btn ${showFilters ? "on" : ""}`} onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>
+          <SlidersHorizontal /> Filters{activeFilters > 0 && <span className="badge accent">{activeFilters}</span>}
+        </button>
         {dirty && <button className="btn ghost" onClick={() => applyView("all", {})}>Clear</button>}
         <span className="spacer" />
         <div className="btn-group">
@@ -361,6 +347,29 @@ export function Clients() {
           <button className={`btn ${mode === "companies" ? "on" : ""}`} onClick={() => setMode("companies")}><Building2 /> Companies</button>
         </div>
       </div>
+      {showFilters && (
+        <div className="row wrap filter-row">
+          <select className="select" style={{ width: 150 }} value={f.stage} onChange={(e) => setFilter("stage")(e.target.value)} aria-label="Stage">
+          <option value="">Any stage</option>
+          {allStages.map((s) => <option key={s}>{s}</option>)}
+          </select>
+        {users.length > 0 && <OwnerSelect users={users} value={f.owner} onChange={setFilter("owner")} allowAll style={{ width: 150 }} />}
+          <select className="select" style={{ width: 150 }} value={f.source} onChange={(e) => setFilter("source")(e.target.value)} aria-label="Source">
+          <option value="">Any source</option>
+          {allSources.map((s) => <option key={s}>{s}</option>)}
+          </select>
+          <select className="select" style={{ width: 140 }} value={f.tag} onChange={(e) => setFilter("tag")(e.target.value)} aria-label="Tag">
+          <option value="">Any tag</option>
+          {allTags.map((s) => <option key={s}>{s}</option>)}
+          </select>
+          <select className="select" style={{ width: 170 }} value={f.idle} onChange={(e) => setFilter("idle")(e.target.value)} aria-label="Activity">
+          <option value="">Any activity</option>
+          <option value="7">No activity in 7 days</option>
+          <option value="30">No activity in 30 days</option>
+          <option value="90">No activity in 90 days</option>
+          </select>
+        </div>
+      )}
 
       {selected.size > 0 && mode === "people" && (
         <div className="card row wrap" style={{ padding: "8px 12px", position: "sticky", top: -24, zIndex: 3, boxShadow: "var(--shadow-pop)" }}>
@@ -495,7 +504,7 @@ export function Clients() {
                 })}
               </tbody>
             </table>
-            {rows.length > 500 && <div className="faint small" style={{ padding: 12 }}>Showing the first 500 — narrow with search, filters or a view.</div>}
+            {rows.length > 500 && <div className="faint small" style={{ padding: 12 }}>Showing the first 500. Narrow the list with search, filters or a view.</div>}
           </div>
         ) : (
           <Empty icon={<Users />} title={contacts.data?.length ? "No contacts match" : "No contacts yet"}>

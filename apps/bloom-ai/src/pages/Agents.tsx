@@ -46,7 +46,7 @@ export function Agents() {
       <div className="page-head">
         <div>
           <h2>Agents</h2>
-          <p>Every specialist in the Agency Agents repo — {list.data?.agents.length ?? "…"} of them — ready to work on your clients. Pick one, attach a client, and ask.</p>
+          <p>{list.data?.agents.length ?? "…"} specialist agents from the Agency Agents repo. Pick one, attach a client and ask.</p>
         </div>
       </div>
 
@@ -189,7 +189,7 @@ function AgentChat({ slug, onBack }: { slug: string; onBack: () => void }) {
           <Card title={<span className="row" style={{ gap: 6 }}><UserRound size={14} /> Attach a client</span>}>
             <div className="stack">
               <select className="select" value={clientId} onChange={(e) => setClientId(e.target.value)} disabled={turns.length > 0}>
-                <option value="">No client — general question</option>
+                <option value="">No client, general question</option>
                 {contacts.data?.map((c) => <option key={c.id} value={c.id}>{c.name}{c.companyName ? ` · ${c.companyName}` : ""}</option>)}
               </select>
               <div className="faint small">{turns.length ? "Start a new conversation to change the client." : "Their profile, deals, notes and calls are sent with your first message."}</div>

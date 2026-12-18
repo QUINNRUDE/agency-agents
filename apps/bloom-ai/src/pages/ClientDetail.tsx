@@ -255,7 +255,7 @@ export function ClientDetail() {
             </div>
             {(tab === "activity" || tab === "notes") && (
               <div style={{ padding: 14, borderBottom: "1px solid var(--border)", display: "grid", gap: 8 }}>
-                <textarea className="textarea" rows={2} placeholder="Add a note — saved to GoHighLevel" value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && addNote()} />
+                <textarea className="textarea" rows={2} placeholder="Add a note (saved to GoHighLevel)" value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && addNote()} />
                 <div className="row"><span className="faint small">⌘↵ to save</span><span className="spacer" /><button className="btn sm primary" onClick={addNote} disabled={!note.trim()}>Save note</button></div>
               </div>
             )}

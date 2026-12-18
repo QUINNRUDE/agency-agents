@@ -7,7 +7,7 @@ import { useApp } from "../App.tsx";
 import { AiPanel } from "../components/AiPanel.tsx";
 import { ColumnChart } from "../components/charts.tsx";
 import { Banner, Card, Empty, ErrorState, LoadingRows, Modal, Skeleton, useAsync, useToast } from "../components/ui.tsx";
-import { Sparkline, Toggle } from "../components/brand.tsx";
+import { BrandLogo, Sparkline, Toggle } from "../components/brand.tsx";
 import { ConfirmModal } from "../components/crm.tsx";
 
 const AD_PLAYBOOKS = ["ads-review", "ads-audit", "ads-creative", "ads-tracking", "ads-google", "ads-retargeting", "ads-search-terms"];
@@ -143,7 +143,7 @@ export function Ads() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h2>Meta Ads</h2>
+          <h2 className="row" style={{ gap: 10 }}><BrandLogo name="meta" size={30} /> Meta Ads</h2>
           <p>{d ? `${d.account.name} · Facebook & Instagram · last ${d.range} days` : "Facebook & Instagram performance, tied to real revenue in your CRM"}</p>
         </div>
         <div className="actions">
@@ -167,7 +167,7 @@ export function Ads() {
 
       {d?.sample && (
         <Banner tone="warn">
-          Sample ad data. <Link to="/settings#meta">Connect your Meta ad account</Link> to see your real spend, pause campaigns, change budgets and pull lead-form leads into the CRM automatically.
+          Sample ad data. <Link to="/settings#meta">Connect your Meta ad account</Link> to see real spend and pull in lead-form leads.
         </Banner>
       )}
       {d && !d.sample && d.connected === false && (
@@ -328,7 +328,7 @@ export function Ads() {
               ? d?.hasPage
                 ? "No lead-form submissions synced yet. Click “Sync leads”, or turn on auto-sync in Settings."
                 : "Pick the Facebook Page that owns your lead forms in Settings → Meta Ads."
-              : "Once Meta is connected, every Facebook & Instagram lead-form submission becomes a tagged contact with the answers saved as a note — and can trigger your “Meta lead” automations instantly."}
+              : "Once Meta is connected, every Facebook & Instagram lead-form submission becomes a tagged contact with the answers saved as a note, and can trigger your “Meta lead” automations instantly."}
           </div>
         )}
       </Card>
