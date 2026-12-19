@@ -613,6 +613,53 @@ app.get(
   }),
 );
 
+// ---- Home Screen widget ------------------------------------------------------
+// Public and read-only, so the Claude widget can read it without a login. It carries plain counts only:
+// no names, phone numbers, messages or money. Set BLOOM_WIDGET=off to turn it off.
+
+/** Midnight today in the given IANA time zone, as epoch ms. */
+function startOfDayIn(tz: string, now = Date.now()): number {
+  let zone = "America/Chicago";
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    zone = tz;
+  } catch {
+    /* unknown zone: keep the default */
+  }
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(now).map((x) => [x.type, x.value]));
+  const sinceMidnight = (Number(parts.hour) * 3600 + Number(parts.minute) * 60 + Number(parts.second)) * 1000;
+  return now - sinceMidnight - (now % 1000);
+}
+
+app.get(
+  "/api/widget",
+  route(async (req) => {
+    if (String(process.env.BLOOM_WIDGET ?? "").toLowerCase() === "off") throw Object.assign(new Error("The widget feed is off"), { status: 404 });
+    const c = crm();
+    const now = Date.now();
+    const start = startOfDayIn(String(req.query.tz ?? ""), now);
+    const end = start + DAY;
+    const [contacts, openTasks] = await Promise.all([c.listContacts({ limit: 1000 }), c.listAllTasks({ completed: false, limit: 1000 }).catch(() => [])]);
+    const t = (v: string | null | undefined) => (v ? new Date(v).getTime() : 0);
+    const calls = localDb.read().calls;
+    const leadsByDay = Array.from({ length: 7 }, (_, i) => {
+      const d0 = start - (6 - i) * DAY;
+      return contacts.filter((x) => t(x.dateAdded) >= d0 && t(x.dateAdded) < d0 + DAY).length;
+    });
+    const due = openTasks.filter((tk) => tk.dueDate && t(tk.dueDate) < end);
+    return {
+      leadsToday: leadsByDay[6],
+      leadsByDay,
+      callsToday: calls.filter((x) => t(x.startedAt) >= start).length,
+      callGoal: Number(getSettings().callGoal) || 20,
+      bookedToday: calls.filter((x) => t(x.startedAt) >= start && x.outcome === "booked").length,
+      tasksDue: due.length,
+      tasksOverdue: due.filter((tk) => t(tk.dueDate) < start).length,
+      sample: (await c.info().catch(() => ({ mode: "ghl" }))).mode === "demo" && demoDataOn(),
+    };
+  }),
+);
+
 // ---- Calls ----------------------------------------------------------------
 
 app.get("/api/calls", route(async () => [...localDb.read().calls].sort((a, b) => b.startedAt.localeCompare(a.startedAt))));

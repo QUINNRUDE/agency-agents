@@ -69,7 +69,7 @@ function fail(ip: string) {
   else a.n++;
 }
 
-const PUBLIC = [/^\/login$/, /^\/api\/login$/, /^\/api\/health$/, /^\/api\/webhooks\//, /^\/favicon/];
+const PUBLIC = [/^\/login$/, /^\/api\/login$/, /^\/api\/health$/, /^\/api\/widget$/, /^\/api\/webhooks\//, /^\/favicon/];
 
 export function authMiddleware(req: Request, res: Response, next: NextFunction) {
   if (PUBLIC.some((r) => r.test(req.path))) return next();
